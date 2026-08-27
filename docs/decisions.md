@@ -23,3 +23,7 @@ Green's-function responses remain the search-time approximation, but the final d
 ## 2026-08-27 — synthetic benchmark boundary
 
 The five-policy, 30-seed development benchmark makes HeatRx tie greedy at −1.860% exposure rather than beat it. This is recorded as an honest go/no-go result: it validates execution and accurate result certification, but it cannot satisfy or substitute for the §20.2 superiority claim on a real calibrated block.
+
+## 2026-08-27 — evidence acquisition boundary
+
+Networked acquisition is isolated in `pipeline.acquire`; production builds and runtime remain offline. The live Guwahati search retains the plan's block-level Landsat `ST_QA` and cloud thresholds even when no candidate passes. Scientific gates run only for an explicitly configured evidence block and are shown as skipped—not silently treated as passed—when the repository contains development evidence only.

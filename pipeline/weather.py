@@ -39,17 +39,19 @@ def parse_scene_datetime(value: str) -> datetime:
 def load_weather(path: Path, config: dict) -> dict:
     payload = json.loads(path.read_text(encoding="utf-8"))
     result = normalize_weather(payload)
+    west, south, east, north = config["bbox_wgs84"]
+    scene_time = parse_scene_datetime(config["datetime"])
+    local_hour = scene_time.hour + scene_time.minute / 60 + scene_time.second / 3600
+    zenith, azimuth = solar_position(
+        (south + north) / 2,
+        (west + east) / 2,
+        scene_time.timetuple().tm_yday,
+        local_hour,
+        scene_time.utcoffset().total_seconds() / 3600,
+    )
+    result["solar_zenith_deg"] = zenith
+    result["solar_azimuth_deg"] = azimuth
     if "sw_down_wm2" not in result:
-        west, south, east, north = config["bbox_wgs84"]
-        scene_time = parse_scene_datetime(config["datetime"])
-        local_hour = scene_time.hour + scene_time.minute / 60 + scene_time.second / 3600
-        zenith, _azimuth = solar_position(
-            (south + north) / 2,
-            (west + east) / 2,
-            scene_time.timetuple().tm_yday,
-            local_hour,
-            scene_time.utcoffset().total_seconds() / 3600,
-        )
         result["sw_down_wm2"] = clear_sky_shortwave(zenith)
         result["sw_down_measured"] = False
         result["linke_turbidity"] = 4.5

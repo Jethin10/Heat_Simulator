@@ -81,8 +81,8 @@ def build_kernels(simulator: Simulator, target_mass: float = 0.97) -> KernelBund
     f_sun = shadow_fraction(
         grid.building_height_m.reshape(grid.height, grid.width),
         grid.canopy_frac.reshape(grid.height, grid.width),
-        25.0,
-        255.0,
+        weather.solar_zenith_deg,
+        weather.solar_azimuth_deg,
         grid.cell_size_m,
     ).ravel()
     representative_results = {}

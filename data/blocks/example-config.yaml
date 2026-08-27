@@ -37,3 +37,8 @@ recorded_run:
   population: 120
   generations: 80
   seed: 42
+
+# Used only by `python -m pipeline.acquire`; runtime/build stages are offline.
+acquisition:
+  date_range: "2020-03-01/2026-05-31"
+  hot_months: [3, 4, 5]

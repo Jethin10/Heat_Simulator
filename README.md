@@ -54,6 +54,26 @@ python -m pipeline.build `
 
 Stages are independently cached and can be selected with `--stage osm|landcover|thermal|weather|population|solve|kernels`. Missing production evidence fails loudly rather than being replaced with synthetic values.
 
+To acquire a reproducible evidence packet first (networked preparation only):
+
+```powershell
+pip install -e ".[acquisition]"
+python -m pipeline.acquire --config data/blocks/example-config.yaml --out data/blocks/guwahati-central
+python -m pipeline.build `
+  --config data/blocks/guwahati-central/config.resolved.yaml `
+  --out data/blocks/guwahati-central/bundle
+```
+
+The acquisition command shortlists three Landsat Collection 2 Level-2 scenes, downloads a matching Sentinel-2 L2A footprint, captures OSM/Overpass features and exact-hour NASA POWER weather, and writes immutable local inputs plus a resolved configuration. See [`docs/acquisition.md`](docs/acquisition.md).
+
+## Run the production stack
+
+```powershell
+docker compose up --build
+```
+
+The nginx entrypoint is then available at `http://localhost:3000`; it serves the standalone web app, proxies the four API routes, disables optimizer SSE buffering, and enforces the 1 MB request limit.
+
 Start from [`data/blocks/example-config.yaml`](data/blocks/example-config.yaml). The OSM input may be GeoJSON or Overpass JSON; land cover is either a georeferenced raster or an NPZ containing `red`, `nir`, and `green`; thermal evidence is an NPZ containing `surface_k`, `qa_pixel`, `st_qa_k`, and optionally `cell_size_m`; weather is JSON containing air temperature, humidity, wind speed/direction, measurement height, and optional shortwave irradiance. A successful production build emits every frontend asset plus a calibrated `meta.json`, five wind-response sets, a real recorded optimizer run, and a hash-checked manifest.
 
 ## Validate and benchmark

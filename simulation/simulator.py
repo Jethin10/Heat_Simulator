@@ -52,8 +52,8 @@ class Simulator:
         f_sun = shadow_fraction(
             modified.building_height_m.reshape(modified.height, modified.width),
             modified.canopy_frac.reshape(modified.height, modified.width),
-            25.0,
-            255.0,
+            self.weather.solar_zenith_deg,
+            self.weather.solar_azimuth_deg,
             modified.cell_size_m,
         ).ravel()
         surface, terms = solve_surface(modified, self.weather, self.calibration, resistance, f_sun)

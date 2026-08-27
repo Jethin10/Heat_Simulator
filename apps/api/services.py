@@ -47,9 +47,17 @@ def manifest(block_id: str) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def block_meta(block_id: str) -> dict:
+    path = block_path(block_id) / "meta.json"
+    if not path.is_file():
+        raise ApiError(500, "ERR_BUNDLE_IDENTITY", f"Block '{block_id}' has no meta.json.")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 @lru_cache(maxsize=8)
 def simulator_for(block_id: str) -> Simulator:
     metadata = manifest(block_id)
+    provenance = block_meta(block_id)
     header, fields = read_grid(block_path(block_id) / "grid.bin")
     count = header.width * header.height
     grid = Grid(
@@ -73,7 +81,7 @@ def simulator_for(block_id: str) -> Simulator:
         height_inferred=fields["height_inferred"].astype(bool),
         duration_h=np.full(count, float(metadata.get("duration_h", 1.0))),
     )
-    weather_values = metadata.get("weather", {})
+    weather_values = provenance.get("weather", {})
     weather = Weather(
         t_air_k=float(weather_values.get("t_air_k", 304.0)),
         rh_pct=float(weather_values.get("rh_pct", 58.0)),
@@ -82,8 +90,10 @@ def simulator_for(block_id: str) -> Simulator:
         sw_direct_wm2=float(weather_values.get("sw_direct_wm2", 680.0)),
         sw_diffuse_wm2=float(weather_values.get("sw_diffuse_wm2", 170.0)),
         wind_measurement_height_m=float(weather_values.get("wind_measurement_height_m", 10.0)),
+        solar_zenith_deg=float(weather_values.get("solar_zenith_deg", 25.0)),
+        solar_azimuth_deg=float(weather_values.get("solar_azimuth_deg", 255.0)),
     )
-    calibration_values = metadata.get("calibration", {})
+    calibration_values = provenance.get("calibration", {})
     calibration = Calibration(
         kappa_h=float(calibration_values.get("kappa_h", 4.0)),
         tau_v=float(calibration_values.get("tau_v", 900.0)),

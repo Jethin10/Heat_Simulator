@@ -18,6 +18,8 @@ class Weather:
     sw_direct_wm2: float = 680.0
     sw_diffuse_wm2: float = 170.0
     wind_measurement_height_m: float = 10.0
+    solar_zenith_deg: float = 25.0
+    solar_azimuth_deg: float = 255.0
 
 
 @dataclass(frozen=True)

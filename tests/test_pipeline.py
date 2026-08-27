@@ -7,7 +7,9 @@ import numpy as np
 import pytest
 import yaml
 
+from apps.api.services import simulator_for
 from pipeline.build import build
+from pipeline.calibration import _comparison_grid
 from pipeline.osm import building_height, transformer
 from pipeline.population import build_population_proxy
 from pipeline.thermal import sanitize_temperature
@@ -64,7 +66,9 @@ def test_every_cost_has_source_and_retrieval_date() -> None:
         assert value["retrieved"]
 
 
-def test_local_evidence_pipeline_builds_complete_production_bundle(tmp_path: Path) -> None:
+def test_local_evidence_pipeline_builds_complete_production_bundle(
+    tmp_path: Path, monkeypatch
+) -> None:
     origin_east, origin_north = 500_000.0, 2_900_000.0
     osm_path = tmp_path / "osm.geojson"
     osm_path.write_text(
@@ -174,4 +178,21 @@ def test_local_evidence_pipeline_builds_complete_production_bundle(tmp_path: Pat
     ]
     assert check(output) == []
     assert (output / "recorded_run.json").is_file()
-    assert json.loads((output / "meta.json").read_text(encoding="utf-8"))["synthetic"] is False
+    meta = json.loads((output / "meta.json").read_text(encoding="utf-8"))
+    assert meta["synthetic"] is False
+    monkeypatch.setenv("HEATRX_BLOCKS_ROOT", str(tmp_path))
+    deployed = tmp_path / "production-fixture"
+    output.rename(deployed)
+    simulator_for.cache_clear()
+    runtime = simulator_for("production-fixture")
+    assert runtime.weather.solar_zenith_deg == pytest.approx(meta["weather"]["solar_zenith_deg"])
+    assert runtime.weather.solar_azimuth_deg == pytest.approx(meta["weather"]["solar_azimuth_deg"])
+    assert runtime.calibration.kappa_h == pytest.approx(meta["calibration"]["kappa_h"])
+    simulator_for.cache_clear()
+
+
+def test_area_weighted_model_aggregation_supports_non_integer_landsat_footprints() -> None:
+    modelled = np.arange(10000, dtype=np.float64).reshape(100, 100)
+    aggregated = _comparison_grid(modelled, 5.0, (17, 17), 30.0)
+    assert aggregated.shape == (17, 17)
+    assert aggregated.mean() == pytest.approx(modelled.mean())

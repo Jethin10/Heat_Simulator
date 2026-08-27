@@ -224,21 +224,29 @@ async def simulate(payload: SimulateRequest) -> dict:
         )
     delta_exposure = result.total_exposure - baseline.total_exposure
     warnings = []
+    response_bundle = kernels_for(payload.block_id)
+    tool_lookup = {tool: index for index, tool in enumerate(response_bundle.tools)}
     for item in portfolio:
         if item.tool != "tree":
             continue
         cells = list(item.cells)
-        base_speed = max(float(np.mean(baseline.wind.speed[cells])), 0.3)
-        slowdown = (
-            float(np.mean(baseline.wind.speed[cells] - result.wind.speed[cells])) / base_speed
+        direct_benefit = abs(
+            float(np.sum(response_bundle.exposure[tool_lookup[item.tool], cells]))
         )
-        if slowdown > 0.10:
+        ventilation_penalty = float(
+            np.sum(response_bundle.vent[cells])
+            * (TOOLS[item.tool].porosity_factor - 1.0)
+            * item.magnitude
+        )
+        if ventilation_penalty > 0.35 * max(direct_benefit, 1e-9):
             warnings.append(
                 {
                     "code": "VENTILATION_PENALTY",
                     "cells": cells,
+                    "penalty_person_k_h": ventilation_penalty,
+                    "benefit_person_k_h": direct_benefit,
                     "message": (
-                        f"Canopy reduces local airflow by {slowdown * 100:.0f}%; "
+                        "Airflow penalty exceeds 35% of the direct cooling benefit; "
                         "porous-flow screening proxy, not CFD."
                     ),
                 }

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from benchmarks.policies import greedy_policy, random_policy
 from optimizer.constraints import repair
+from scripts.generate_parity_fixture import generate
 from simulation.grid import synthetic_grid
 from simulation.interventions import resource_totals, validate_portfolio
 from simulation.kernels import build_kernels
@@ -48,3 +51,10 @@ def test_repair_removes_cross_tool_cell_overlap() -> None:
     )
     validate_portfolio(simulator.grid, repaired)
     assert repaired == portfolio[:1]
+
+
+def test_python_typescript_parity_fixture_is_current(tmp_path) -> None:
+    generated = tmp_path / "portfolio.fixture.json"
+    generate("synthetic-40", generated)
+    committed = Path("apps/web/worker/portfolio.fixture.json")
+    assert generated.read_bytes() == committed.read_bytes()

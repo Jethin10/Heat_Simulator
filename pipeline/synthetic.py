@@ -459,6 +459,8 @@ def build_synthetic(out_dir: Path, size: int = 40) -> None:
             "wind_ms": 2.4,
             "wind_dir_deg": WIND_DIRECTION_DEG,
             "wind_measurement_height_m": 10.0,
+            "solar_zenith_deg": 25.0,
+            "solar_azimuth_deg": 255.0,
         },
         "methods": {
             "surface": "deterministic synthetic fingerprint field",

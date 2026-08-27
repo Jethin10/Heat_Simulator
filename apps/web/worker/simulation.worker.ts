@@ -10,6 +10,7 @@ import type {
   ToolDefinition,
   ToolId,
 } from "@/types/simulation";
+import { applyPortfolioResponse } from "./portfolio";
 
 type Inbound =
   | { type: "init"; manifestUrl: string }
@@ -55,47 +56,36 @@ function exposureAt(tool: ToolId, cell: number): number {
   return exposure.data[index] ?? Number.NaN;
 }
 
-function applyPatch(field: Float32Array, tool: ToolId, cell: number): void {
-  const strength = sourceAt(tool, cell);
-  if (!Number.isFinite(strength)) return;
-  const slot = kernels.lookup[cell] ?? -1;
-  if (slot < 0) return;
-  const patch = kernels.index[slot];
-  if (!patch) return;
-  const valueStart = patch.dataOffset / 2;
-  for (let py = 0; py < patch.h; py += 1) {
-    const fieldRow = (patch.y0 + py) * kernels.width + patch.x0;
-    const valueRow = valueStart + py * patch.w;
-    for (let px = 0; px < patch.w; px += 1) {
-      const raw = kernels.values[valueRow + px] ?? 0;
-      const fieldIndex = fieldRow + px;
-      field[fieldIndex] = (field[fieldIndex] ?? 0) + raw * kernels.scale * strength;
-    }
-  }
-}
-
 function ventilationDelta(tool: ToolId, cell: number): number {
   const definition = toolDefinition(tool);
   return (vent[cell] ?? 0) * definition.porosity_delta;
 }
 
 function computeSnapshot(preview?: { tool: ToolId; cell: number } | null): EngineSnapshot {
-  const field = Float32Array.from(baseline.fields.surface_k);
   const included = preview ? [...placements, { id: -1, ...preview }] : placements;
+  const response = applyPortfolioResponse(
+    baseline.fields.surface_k,
+    baseline.summary.exposure_person_k_h,
+    kernels,
+    sources,
+    exposure,
+    vent,
+    Object.fromEntries(manifest.tools.map((tool) => [tool.id, tool.porosity_delta])),
+    included,
+    manifest.grid.cell_size_m,
+  );
   let cost = 0;
   let water = 0;
   let land = 0;
-  let exposureValue = baseline.summary.exposure_person_k_h;
+  const exposureValue = response.exposure;
   let warning: string | null = null;
-  for (const placement of included) {
+  for (const placement of response.ordered) {
     const definition = toolDefinition(placement.tool);
-    applyPatch(field, placement.tool, placement.cell);
     cost += definition.cost_paise;
     water += definition.water_lpd;
     land += definition.land_m2;
     const direct = exposureAt(placement.tool, placement.cell);
     const ventilation = ventilationDelta(placement.tool, placement.cell);
-    exposureValue += direct + ventilation;
     if (placement.id === -1 && ventilation > Math.abs(direct) * 0.35) {
       warning = "This placement restricts a cooling corridor and returns less benefit.";
     }
@@ -109,7 +99,7 @@ function computeSnapshot(preview?: { tool: ToolId; cell: number } | null): Engin
     exposure_reduction_pct: ((baselineExposure - exposureValue) / baselineExposure) * 100,
   };
   return {
-    field,
+    field: response.field,
     placements: placements.map((placement) => ({ ...placement })),
     metrics,
     previewCell: preview?.cell ?? null,

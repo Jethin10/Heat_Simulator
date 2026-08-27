@@ -17,15 +17,30 @@ def _comparison_grid(
     shaped = np.asarray(values, dtype=np.float64)
     if shaped.shape == observed_shape:
         return shaped
-    aggregated = aggregate_area_weighted(shaped, grid_cell_m, observed_cell_m)
-    height = min(aggregated.shape[0], observed_shape[0])
-    width = min(aggregated.shape[1], observed_shape[1])
-    if (height, width) != observed_shape:
-        raise ValueError(
-            f"thermal footprint {observed_shape} does not align with "
-            f"modeled grid {aggregated.shape}"
-        )
-    return aggregated
+    ratio = observed_cell_m / grid_cell_m
+    if ratio >= 1 and np.isclose(ratio, round(ratio)):
+        aggregated = aggregate_area_weighted(shaped, grid_cell_m, observed_cell_m)
+        if aggregated.shape == observed_shape:
+            return aggregated
+
+    # Landsat pixels rarely divide a 500 m block exactly. Use separable area
+    # overlap weights over the common footprint instead of upsampling Landsat.
+    def weights(source_size: int, target_size: int) -> np.ndarray:
+        edges = np.linspace(0.0, float(source_size), target_size + 1)
+        matrix = np.zeros((target_size, source_size), dtype=np.float64)
+        for target in range(target_size):
+            left, right = edges[target], edges[target + 1]
+            first, last = int(np.floor(left)), int(np.ceil(right))
+            for source in range(max(0, first), min(source_size, last)):
+                matrix[target, source] = max(
+                    0.0, min(right, source + 1.0) - max(left, float(source))
+                )
+            matrix[target] /= max(matrix[target].sum(), 1e-12)
+        return matrix
+
+    wy = weights(shaped.shape[0], observed_shape[0])
+    wx = weights(shaped.shape[1], observed_shape[1])
+    return wy @ shaped @ wx.T
 
 
 def fit_calibration(

@@ -250,6 +250,8 @@ class ProductionBuilder:
             sw_direct_wm2=float(weather_payload["sw_direct_wm2"]),
             sw_diffuse_wm2=float(weather_payload["sw_diffuse_wm2"]),
             wind_measurement_height_m=float(weather_payload["wind_measurement_height_m"]),
+            solar_zenith_deg=float(weather_payload["solar_zenith_deg"]),
+            solar_azimuth_deg=float(weather_payload["solar_azimuth_deg"]),
         )
         return grid, weather, weather_payload, population_meta
 
@@ -418,6 +420,8 @@ class ProductionBuilder:
                     "sw_direct_wm2",
                     "sw_diffuse_wm2",
                     "wind_measurement_height_m",
+                    "solar_zenith_deg",
+                    "solar_azimuth_deg",
                 )
             }
         )
