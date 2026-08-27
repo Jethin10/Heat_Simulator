@@ -14,12 +14,17 @@ export function formatTemperatureDelta(valueK: number): string {
 }
 
 export function formatPaise(valuePaise: number): string {
+  const rupees = valuePaise / 100;
+  const compact = (value: number, suffix: string) =>
+    `₹${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1)}${suffix}`;
+  if (Math.abs(rupees) >= 10_000_000) return compact(rupees / 10_000_000, "Cr");
+  if (Math.abs(rupees) >= 100_000) return compact(rupees / 100_000, "L");
+  if (Math.abs(rupees) >= 1_000) return compact(rupees / 1_000, "K");
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 1,
-    notation: "compact",
-  }).format(valuePaise / 100);
+    maximumFractionDigits: 0,
+  }).format(rupees);
 }
 
 export function formatInteger(value: number): string {
