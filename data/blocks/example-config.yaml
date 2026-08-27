@@ -1,0 +1,44 @@
+block_id: guwahati-central
+mode: production
+bbox_wgs84: [91.7300, 26.1800, 91.7350, 26.1850]
+scene: LC09_PREPARED_SCENE_ID
+datetime: "2026-05-04T14:00:00+05:30"
+timezone: Asia/Kolkata
+seed: 42
+duration_h: 1.0
+
+grid:
+  width: 100
+  height: 100
+  cell_size_m: 5.0
+
+# Paths are resolved relative to this file. Inputs are deliberately prepared
+# offline; neither the bundle builder nor the runtime API downloads evidence.
+sources:
+  osm: evidence/osm.geojson
+  landcover: evidence/landcover.npz
+  thermal: evidence/landsat-thermal.npz
+  weather: evidence/weather.json
+
+population:
+  ward_population: 18420
+  outdoor_exposure_share: 0.10
+  source: ward census plus declared outdoor-exposure share
+
+calibration:
+  max_nfev: 18
+
+defaults:
+  budget_paise: 300000000
+  water_lpd: 8000
+  land_m2: 1500
+
+recorded_run:
+  population: 120
+  generations: 80
+  seed: 42
+
+# Used only by `python -m pipeline.acquire`; runtime/build stages are offline.
+acquisition:
+  date_range: "2020-03-01/2026-05-31"
+  hot_months: [3, 4, 5]

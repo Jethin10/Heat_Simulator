@@ -1,0 +1,21 @@
+node_modules/
+*.egg-info/
+.next/
+dist/
+coverage/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+*.tsbuildinfo
+.venv/
+.env
+.env.*
+!.env.example
+tmp/
+chatgptchat.txt
+iit guw.pdf
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/qa/

@@ -1,0 +1,25 @@
+{
+  "block_id": "synthetic-40",
+  "spec_version": "1.1",
+  "kernel_version": 1,
+  "synthetic": true,
+  "evidence_eligible": false,
+  "warning": "Development-only deterministic bundle; not satellite validation evidence.",
+  "grid": {
+    "w": 40,
+    "h": 40,
+    "cell_size_m": 12.5
+  },
+  "weather": {
+    "t_air_k": 304.0,
+    "rh_pct": 58,
+    "wind_ms": 2.4,
+    "wind_dir_deg": 270,
+    "wind_measurement_height_m": 10.0
+  },
+  "methods": {
+    "surface": "deterministic synthetic fingerprint field",
+    "response": "precomputed anisotropic baseline kernels",
+    "objective": "person-weighted UTCI excess"
+  }
+}

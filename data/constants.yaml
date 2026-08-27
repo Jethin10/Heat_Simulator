@@ -1,0 +1,11 @@
+stefan_boltzmann: 5.670374419e-8
+von_karman: 0.41
+air_density_30c: 1.164
+air_cp: 1005.0
+psychrometric_gamma: 66.0
+priestley_taylor_alpha: 1.26
+beer_lambert_k_ext: 0.5
+human_sw_absorptivity: 0.70
+human_emissivity: 0.97
+projected_area_factor: 0.22
+utci_no_stress_upper: 26.0

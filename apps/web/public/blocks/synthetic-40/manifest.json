@@ -1,0 +1,255 @@
+{
+  "block_id": "synthetic-40",
+  "kernel_version": 1,
+  "grid": {
+    "w": 40,
+    "h": 40,
+    "cell_size_m": 12.5
+  },
+  "assets": {
+    "grid": {
+      "url": "/blocks/synthetic-40/grid.bin",
+      "bytes": 48608,
+      "sha256": "426b89f54a3658eae70a2b4e3bd5812252c575c08e8049240716dad51e225cbb"
+    },
+    "kernels": {
+      "url": "/blocks/synthetic-40/kernels.bin",
+      "bytes": 743616,
+      "sha256": "dd3fecfa0e5dedec4f34231bc8361b6d987d99421b2b9d4acbd4c5d5ac98be14"
+    },
+    "source": {
+      "url": "/blocks/synthetic-40/source.bin",
+      "bytes": 32112,
+      "sha256": "07b896ee2ac33d274a5000d21811c1a352aa24cbcbfd6054a17368ae54060688"
+    },
+    "exposure": {
+      "url": "/blocks/synthetic-40/exposure.bin",
+      "bytes": 32112,
+      "sha256": "a1609634d7206c431f0f743e4abc3f1ac859303e2d5855f67de7f538df1b5dc7"
+    },
+    "vent": {
+      "url": "/blocks/synthetic-40/vent.bin",
+      "bytes": 6432,
+      "sha256": "deb7e70c33aab7a78ce041d00550c19eaf5f75994de406c66bd139d6b9838389"
+    },
+    "legality": {
+      "url": "/blocks/synthetic-40/legality.bin",
+      "bytes": 1032,
+      "sha256": "f655e80659923f73b01240376de7006a0fe36e842ac01a1967d77dd555fd652b"
+    },
+    "baseline": {
+      "url": "/blocks/synthetic-40/baseline.json",
+      "bytes": 388939,
+      "sha256": "353713a92ba2c8c2a04c3d87a05d8d72dd98cc2efe7c12ca01ead2e8e0297e36"
+    },
+    "buildings": {
+      "url": "/blocks/synthetic-40/buildings.geojson",
+      "bytes": 64084,
+      "sha256": "fc4db7b02df9d20bc74bd24d5a532f42e4573114146ed6c349bcc522b5f55500"
+    },
+    "roads": {
+      "url": "/blocks/synthetic-40/roads.geojson",
+      "bytes": 51989,
+      "sha256": "f0ee8a7f798e0ab6d5e8d724553f77f0536776fe30f479b4d79227dff44ac3f5"
+    },
+    "recorded_run": {
+      "url": "/blocks/synthetic-40/recorded_run.json",
+      "bytes": 3959,
+      "sha256": "af3d6955c3fa6351053b1dcc732cc621ed5364ceaf511bf302cfd59f85256462"
+    },
+    "preview": {
+      "url": "/blocks/synthetic-40/preview.png",
+      "bytes": 6313,
+      "sha256": "1d9a3b79e1ab1fe2442d16346780561e359a55251439f4c4b24cad05e3840f2f"
+    }
+  },
+  "background_url": "/assets/synthetic-city.png",
+  "sprite_sheet_url": "/assets/interventions.png",
+  "tools": [
+    {
+      "id": "tree",
+      "label": "Tree",
+      "cost_paise": 4000000,
+      "water_lpd": 200,
+      "land_m2": 20,
+      "sprite_index": 0,
+      "porosity_delta": -0.3,
+      "min_cells": 1,
+      "brush": "point"
+    },
+    {
+      "id": "water",
+      "label": "Water",
+      "cost_paise": 50000000,
+      "water_lpd": 1800,
+      "land_m2": 100,
+      "sprite_index": 1,
+      "porosity_delta": 0.0,
+      "min_cells": 4,
+      "brush": "area"
+    },
+    {
+      "id": "roof",
+      "label": "Cool roof",
+      "cost_paise": 20000000,
+      "water_lpd": 0,
+      "land_m2": 0,
+      "sprite_index": 2,
+      "porosity_delta": 0.0,
+      "min_cells": 1,
+      "brush": "building"
+    },
+    {
+      "id": "pavement",
+      "label": "Cool pavement",
+      "cost_paise": 10000000,
+      "water_lpd": 0,
+      "land_m2": 0,
+      "sprite_index": 3,
+      "porosity_delta": 0.0,
+      "min_cells": 4,
+      "brush": "area"
+    },
+    {
+      "id": "green",
+      "label": "Green",
+      "cost_paise": 15000000,
+      "water_lpd": 600,
+      "land_m2": 10,
+      "sprite_index": 4,
+      "porosity_delta": -0.1,
+      "min_cells": 2,
+      "brush": "area"
+    }
+  ],
+  "defaults": {
+    "budget_paise": 300000000,
+    "water_lpd": 8000,
+    "land_m2": 1500
+  },
+  "meta_url": "/blocks/synthetic-40/meta.json",
+  "uncertainty": {
+    "wind_sets": [
+      {
+        "wind_dir_deg": 240,
+        "path": "uq/wind-240",
+        "kernels": {
+          "url": "/blocks/synthetic-40/uq/wind-240/kernels.bin",
+          "bytes": 743616,
+          "sha256": "0ded9688f961f8de03766e1c64d0d6b8071fcc35e808c277bd24d2b9f7962b6b"
+        },
+        "source": {
+          "url": "/blocks/synthetic-40/uq/wind-240/source.bin",
+          "bytes": 32112,
+          "sha256": "a0724a0eea5557635c041d47403f93ef1921e7aaf75edf3e1f97e52214dd9d93"
+        },
+        "exposure": {
+          "url": "/blocks/synthetic-40/uq/wind-240/exposure.bin",
+          "bytes": 32112,
+          "sha256": "ec32cd9bfc324de9b7510e0e515808d24f079c339306f50ae842f1ea5aafd95b"
+        },
+        "vent": {
+          "url": "/blocks/synthetic-40/uq/wind-240/vent.bin",
+          "bytes": 6432,
+          "sha256": "f14cd970553dde8d2c0db83eead12b16924a27a5153fc95b7caad8288c3c4fa4"
+        }
+      },
+      {
+        "wind_dir_deg": 255,
+        "path": "uq/wind-255",
+        "kernels": {
+          "url": "/blocks/synthetic-40/uq/wind-255/kernels.bin",
+          "bytes": 743616,
+          "sha256": "8e097f5f60efbff82e2b862f959d59a2c1e74fbbdb8ccec0408498ebb5f051f2"
+        },
+        "source": {
+          "url": "/blocks/synthetic-40/uq/wind-255/source.bin",
+          "bytes": 32112,
+          "sha256": "93591ba08636ff307be2bd7718e19938a0438af9d1ed863eff44a7feeac9da16"
+        },
+        "exposure": {
+          "url": "/blocks/synthetic-40/uq/wind-255/exposure.bin",
+          "bytes": 32112,
+          "sha256": "cffd4310977143a7563c60e5df5470ff3d72ccf8c97fec352a42b58409c3605c"
+        },
+        "vent": {
+          "url": "/blocks/synthetic-40/uq/wind-255/vent.bin",
+          "bytes": 6432,
+          "sha256": "1cc5ae1dbf368bd1582e94d2f948d574ea4512593d5f95d4d268500b9c681033"
+        }
+      },
+      {
+        "wind_dir_deg": 270,
+        "path": "uq/wind-270",
+        "kernels": {
+          "url": "/blocks/synthetic-40/uq/wind-270/kernels.bin",
+          "bytes": 743616,
+          "sha256": "dd3fecfa0e5dedec4f34231bc8361b6d987d99421b2b9d4acbd4c5d5ac98be14"
+        },
+        "source": {
+          "url": "/blocks/synthetic-40/uq/wind-270/source.bin",
+          "bytes": 32112,
+          "sha256": "07b896ee2ac33d274a5000d21811c1a352aa24cbcbfd6054a17368ae54060688"
+        },
+        "exposure": {
+          "url": "/blocks/synthetic-40/uq/wind-270/exposure.bin",
+          "bytes": 32112,
+          "sha256": "a1609634d7206c431f0f743e4abc3f1ac859303e2d5855f67de7f538df1b5dc7"
+        },
+        "vent": {
+          "url": "/blocks/synthetic-40/uq/wind-270/vent.bin",
+          "bytes": 6432,
+          "sha256": "deb7e70c33aab7a78ce041d00550c19eaf5f75994de406c66bd139d6b9838389"
+        }
+      },
+      {
+        "wind_dir_deg": 285,
+        "path": "uq/wind-285",
+        "kernels": {
+          "url": "/blocks/synthetic-40/uq/wind-285/kernels.bin",
+          "bytes": 743616,
+          "sha256": "4024401f6e22427b08101bc7beb4304c23c8d30a0da4c3e3ccad390b4fb0a30e"
+        },
+        "source": {
+          "url": "/blocks/synthetic-40/uq/wind-285/source.bin",
+          "bytes": 32112,
+          "sha256": "2fd2323d83e638034506e31b60c3e9ae09957f31e973f5134f6e3ac180af435f"
+        },
+        "exposure": {
+          "url": "/blocks/synthetic-40/uq/wind-285/exposure.bin",
+          "bytes": 32112,
+          "sha256": "0616a8f1200f9fc4b2771ad54ee9f2d42f6922e8390fd68e4db1f0a23a32580c"
+        },
+        "vent": {
+          "url": "/blocks/synthetic-40/uq/wind-285/vent.bin",
+          "bytes": 6432,
+          "sha256": "647c5802724a7d9a95d88200d0d8bd86ddec9ae82e126b169244d0bf04d92333"
+        }
+      },
+      {
+        "wind_dir_deg": 300,
+        "path": "uq/wind-300",
+        "kernels": {
+          "url": "/blocks/synthetic-40/uq/wind-300/kernels.bin",
+          "bytes": 743616,
+          "sha256": "d1cb3ed6f75b5e0bd1c54467fce45fbff69f49faa81ae22ea3ec2555e54ecd10"
+        },
+        "source": {
+          "url": "/blocks/synthetic-40/uq/wind-300/source.bin",
+          "bytes": 32112,
+          "sha256": "55c0518653b7043ecd6799286313ffc9a8e986fc0cbce1c116174b003f32f204"
+        },
+        "exposure": {
+          "url": "/blocks/synthetic-40/uq/wind-300/exposure.bin",
+          "bytes": 32112,
+          "sha256": "16a253bd4ecb2a349bca4df0e2a86dd17354989521d2ff88088132028603bbab"
+        },
+        "vent": {
+          "url": "/blocks/synthetic-40/uq/wind-300/vent.bin",
+          "bytes": 6432,
+          "sha256": "d4fcf2d9715d0244b3b43d24dc2f360f9d19b15ed54ab15db6b7567a2e6d3720"
+        }
+      }
+    ]
+  }
+}
