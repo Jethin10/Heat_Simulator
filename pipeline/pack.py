@@ -370,9 +370,7 @@ def write_vent_response(
     path.write_bytes(header + values.astype("<f4").tobytes())
 
 
-def write_legality(
-    path: Path, legal: np.ndarray, width: int, height: int, block_hash: int
-) -> None:
+def write_legality(path: Path, legal: np.ndarray, width: int, height: int, block_hash: int) -> None:
     legal = np.asarray(legal, dtype=bool)
     if legal.ndim != 2 or legal.shape[1] != width * height:
         raise BundleFormatError("FIELD_SIZE", "legality shape is invalid")

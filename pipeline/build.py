@@ -16,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from pipeline.cache import StageCache
+from pipeline.production import ProductionBuilder
 from pipeline.synthetic import build_synthetic
 from pipeline.weather import parse_scene_datetime
 
@@ -33,6 +34,11 @@ def _sha256(path: Path) -> str:
 def load_config(path: Path | None, args: argparse.Namespace) -> dict:
     config = yaml.safe_load(path.read_text(encoding="utf-8")) if path else {}
     config = config or {}
+    if path and config.get("sources"):
+        config["sources"] = {
+            name: str((Path(value) if Path(value).is_absolute() else path.parent / value).resolve())
+            for name, value in config["sources"].items()
+        }
     for key in ("block_id", "scene", "datetime"):
         value = getattr(args, key, None)
         if value is not None:
@@ -54,6 +60,18 @@ def validate_config(config: dict) -> None:
         raise ValueError("bbox_wgs84 is invalid")
     parsed = parse_scene_datetime(config["datetime"])
     config["datetime_utc"] = parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    if config.get("mode") != "synthetic":
+        if not isinstance(config.get("sources"), dict):
+            raise ValueError("production pipeline requires a sources mapping")
+        source_missing = [
+            name
+            for name in ("osm", "landcover", "thermal", "weather")
+            if name not in config["sources"]
+        ]
+        if source_missing:
+            raise ValueError(f"production sources are missing: {', '.join(source_missing)}")
+        if "ward_population" not in config.get("population", {}):
+            raise ValueError("production config requires population.ward_population")
 
 
 def run_stage(stage: str, config: dict, out: Path, cache: StageCache) -> dict:
@@ -97,7 +115,14 @@ def build(config: dict, out: Path, selected_stage: str = "all") -> list[dict]:
     out.mkdir(parents=True, exist_ok=True)
     cache = StageCache(out / ".cache")
     selected = STAGES if selected_stage == "all" else (selected_stage,)
-    return [run_stage(stage, config, out, cache) for stage in selected]
+    if config.get("mode") == "synthetic":
+        return [run_stage(stage, config, out, cache) for stage in selected]
+    builder = ProductionBuilder(config, out, cache)
+    results = []
+    for stage in selected:
+        result, cached = builder.run(stage)
+        results.append({"stage": stage, **result, "cached": cached})
+    return results
 
 
 def main() -> None:

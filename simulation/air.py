@@ -18,6 +18,18 @@ class AirOperator:
     tau_c: NDArray[np.float64]
 
 
+def vertical_coupling(grid: Grid) -> NDArray[np.float64]:
+    """Couple elevated roof sources into the pedestrian canopy slab."""
+    building = grid.building_height_m > 0
+    mean_height = float(np.mean(grid.building_height_m[building])) if np.any(building) else 8.0
+    mixing_depth = 10.0 + max(mean_height, 1.0) / 2.0
+    return np.where(
+        grid.land_class == 3,
+        np.exp(-grid.building_height_m / mixing_depth),
+        1.0,
+    )
+
+
 def assemble_air_operator(
     grid: Grid, calibration: Calibration, wind: WindField, resistance: NDArray[np.float64]
 ) -> AirOperator:
@@ -57,14 +69,16 @@ def assemble_air_operator(
 
 def solve_air(
     operator: AirOperator,
+    grid: Grid,
     surface_k: NDArray[np.float64],
     weather: Weather,
     calibration: Calibration,
 ) -> NDArray[np.float64]:
-    rhs = surface_k / operator.tau_c + weather.t_air_k / calibration.tau_v
+    effective_surface = weather.t_air_k + (surface_k - weather.t_air_k) * vertical_coupling(grid)
+    rhs = effective_surface / operator.tau_c + weather.t_air_k / calibration.tau_v
     solved = operator.lu.solve(rhs)
-    low = min(float(surface_k.min()), weather.t_air_k) - 1e-6
-    high = max(float(surface_k.max()), weather.t_air_k) + 1e-6
+    low = min(float(effective_surface.min()), weather.t_air_k) - 1e-6
+    high = max(float(effective_surface.max()), weather.t_air_k) + 1e-6
     if not np.all(np.isfinite(solved)) or np.any((solved < low) | (solved > high)):
         raise ValueError("air solver violated the discrete maximum principle")
     return solved

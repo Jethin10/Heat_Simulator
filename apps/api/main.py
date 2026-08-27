@@ -9,6 +9,7 @@ from time import monotonic, perf_counter
 
 import numpy as np
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
@@ -61,9 +62,46 @@ def intervention_error(error: ValueError) -> ApiError:
     return ApiError(400, code, message)
 
 
+def simulation_error(error: ValueError) -> ApiError:
+    message = str(error)
+    numerical_markers = ("maximum principle", "non-finite", "singular", "temperature bounds")
+    if any(marker in message.lower() for marker in numerical_markers):
+        return ApiError(422, "ERR_SOLVER_DIVERGED", message)
+    return intervention_error(error)
+
+
 @app.exception_handler(ApiError)
 async def api_error_handler(_request: Request, error: ApiError) -> JSONResponse:
-    return JSONResponse(error.payload(), status_code=error.status_code)
+    return JSONResponse(
+        error.payload(), status_code=error.status_code, headers={"X-Trace-Id": error.trace_id}
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    _request: Request, error: RequestValidationError
+) -> JSONResponse:
+    errors = [
+        {"location": list(item["loc"]), "message": item["msg"], "type": item["type"]}
+        for item in error.errors()
+    ]
+    portfolio_fields = {"interventions", "fixed_interventions", "portfolio"}
+    too_large = any(
+        item.get("type") == "too_long"
+        and any(part in portfolio_fields for part in item["location"])
+        for item in errors
+    )
+    wrapped = ApiError(
+        400,
+        "ERR_PORTFOLIO_TOO_LARGE" if too_large else "ERR_INVALID_REQUEST",
+        "Portfolio exceeds 500 interventions."
+        if too_large
+        else "Request body does not match the API contract.",
+        {"validation": errors},
+    )
+    return JSONResponse(
+        wrapped.payload(), status_code=wrapped.status_code, headers={"X-Trace-Id": wrapped.trace_id}
+    )
 
 
 @app.exception_handler(Exception)
@@ -74,16 +112,36 @@ async def unexpected_error_handler(_request: Request, error: Exception) -> JSONR
         "The backend could not complete the request.",
         {"type": type(error).__name__},
     )
-    return JSONResponse(wrapped.payload(), status_code=500)
+    return JSONResponse(
+        wrapped.payload(), status_code=500, headers={"X-Trace-Id": wrapped.trace_id}
+    )
 
 
 @app.middleware("http")
 async def enforce_limits(request: Request, call_next):
-    if int(request.headers.get("content-length", "0") or 0) > 1_000_000:
+    try:
+        declared_size = int(request.headers.get("content-length", "0") or 0)
+    except ValueError:
+        error = ApiError(400, "ERR_INVALID_REQUEST", "Content-Length must be an integer.")
+        return JSONResponse(
+            error.payload(), status_code=400, headers={"X-Trace-Id": error.trace_id}
+        )
+    if declared_size > 1_000_000:
         error = ApiError(413, "ERR_BODY_TOO_LARGE", "Request body exceeds 1 MB.")
-        return JSONResponse(error.payload(), status_code=413)
+        return JSONResponse(
+            error.payload(), status_code=413, headers={"X-Trace-Id": error.trace_id}
+        )
+    # Content-Length is optional and cannot be trusted at a public boundary.
+    # Starlette caches this body, so downstream validation can read it again.
+    body = await request.body()
+    if len(body) > 1_000_000:
+        error = ApiError(413, "ERR_BODY_TOO_LARGE", "Request body exceeds 1 MB.")
+        return JSONResponse(
+            error.payload(), status_code=413, headers={"X-Trace-Id": error.trace_id}
+        )
     if request.url.path == "/api/simulate":
-        key = request.client.host if request.client else "unknown"
+        forwarded = request.headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
+        key = forwarded or (request.client.host if request.client else "unknown")
         now = monotonic()
         window = rate_windows[key]
         while window and now - window[0] > 60:
@@ -93,10 +151,13 @@ async def enforce_limits(request: Request, call_next):
             error = ApiError(
                 429, "ERR_RATE_LIMITED", "Simulation rate limit exceeded.", {"retry_after_s": retry}
             )
-            return JSONResponse(error.payload(), status_code=429)
+            return JSONResponse(
+                error.payload(), status_code=429, headers={"X-Trace-Id": error.trace_id}
+            )
         window.append(now)
     response = await call_next(request)
-    response.headers["X-Trace-Id"] = secrets.token_hex(10)
+    if "X-Trace-Id" not in response.headers:
+        response.headers["X-Trace-Id"] = secrets.token_hex(10)
     return response
 
 
@@ -119,15 +180,33 @@ async def simulate(payload: SimulateRequest) -> dict:
     validate_constraints(portfolio, metadata["defaults"])
     simulator = simulator_for(payload.block_id)
     baseline = simulator.baseline
-    async with simulate_slots:
-        try:
-            result = await asyncio.wait_for(asyncio.to_thread(simulator.run, portfolio), timeout=10)
-        except TimeoutError as error:
-            raise ApiError(
-                422, "ERR_SOLVER_DIVERGED", "Accurate simulation exceeded 10 seconds."
-            ) from error
-        except ValueError as error:
-            raise intervention_error(error) from error
+    await simulate_slots.acquire()
+    solve_task = asyncio.create_task(asyncio.to_thread(simulator.run, portfolio))
+    release_deferred = False
+    try:
+        result = await asyncio.wait_for(asyncio.shield(solve_task), timeout=10)
+    except TimeoutError as error:
+        # The native worker thread cannot be killed. Hold its capacity token
+        # until it actually exits so timed-out work cannot exceed the cap.
+        release_deferred = True
+        solve_task.add_done_callback(lambda _task: simulate_slots.release())
+        raise ApiError(
+            422, "ERR_SOLVER_DIVERGED", "Accurate simulation exceeded 10 seconds."
+        ) from error
+    except ValueError as error:
+        raise simulation_error(error) from error
+    finally:
+        if not release_deferred:
+            if not solve_task.done():
+                try:
+                    await asyncio.shield(solve_task)
+                except asyncio.CancelledError:
+                    release_deferred = True
+                    solve_task.add_done_callback(lambda _task: simulate_slots.release())
+                except Exception:
+                    pass
+            if not release_deferred:
+                simulate_slots.release()
     mapping = {
         "t_air": result.t_air_k,
         "t_surf": result.t_surface_k,
@@ -213,13 +292,14 @@ async def simulate(payload: SimulateRequest) -> dict:
 
 
 @app.post("/api/optimize")
-async def optimize_endpoint(payload: OptimizeRequest):
+async def optimize_endpoint(payload: OptimizeRequest, request: Request):
     if optimize_slot.locked():
+        fallback = manifest(payload.block_id).get("assets", {}).get("recorded_run", {}).get("url")
         raise ApiError(
             503,
             "ERR_OPTIMIZER_BUSY",
             "Optimizer is busy.",
-            {"queue_position": 1},
+            {"queue_position": 1, "recorded_run_url": fallback},
         )
     constraints = payload.constraints.model_dump()
     fixed = to_interventions(payload.fixed_interventions)
@@ -228,23 +308,38 @@ async def optimize_endpoint(payload: OptimizeRequest):
     try:
         validate_portfolio(simulator.grid, fixed)
     except ValueError as error:
-        raise intervention_error(error) from error
-    if constraints["budget_paise"] < min(tool.cost_paise for tool in TOOLS.values()):
+        raise simulation_error(error) from error
+    bundle = kernels_for(payload.block_id)
+    legal_tools = [
+        tool for index, tool in enumerate(bundle.tools) if np.any(np.isfinite(bundle.source[index]))
+    ]
+    if not legal_tools:
+        raise ApiError(
+            400,
+            "ERR_NO_LEGAL_PLACEMENT",
+            "No tool has a legal placement in this block.",
+        )
+    minimum_cost = min(TOOLS[tool].cost_paise for tool in legal_tools)
+    if constraints["budget_paise"] < minimum_cost:
         raise ApiError(
             400,
             "ERR_INFEASIBLE_BUDGET",
             "Budget is below the cheapest legal intervention unit.",
-            {"minimum_budget_paise": min(tool.cost_paise for tool in TOOLS.values())},
+            {"binding_constraint": "budget_paise", "minimum_budget_paise": minimum_cost},
         )
+    # Reserve the single optimizer slot before returning the streaming response,
+    # closing the race where two generators could both pass `locked()`.
+    await optimize_slot.acquire()
 
     async def events():
         run_id = f"opt_{secrets.token_hex(8)}"
         started = perf_counter()
-        yield {
-            "event": "started",
-            "data": json.dumps({"run_id": run_id, "estimated_ms": 8000}),
-        }
-        async with optimize_slot:
+        task = None
+        try:
+            yield {
+                "event": "started",
+                "data": json.dumps({"run_id": run_id, "estimated_ms": 8000}),
+            }
             queue: asyncio.Queue = asyncio.Queue()
             loop = asyncio.get_running_loop()
 
@@ -254,7 +349,7 @@ async def optimize_endpoint(payload: OptimizeRequest):
             task = asyncio.create_task(
                 asyncio.to_thread(
                     optimize,
-                    kernels_for(payload.block_id),
+                    bundle,
                     simulator_for(payload.block_id),
                     constraints,
                     payload.population,
@@ -265,15 +360,19 @@ async def optimize_endpoint(payload: OptimizeRequest):
                 )
             )
             while not task.done():
+                if await request.is_disconnected():
+                    task.cancel()
+                    return
                 try:
                     update = await asyncio.wait_for(queue.get(), timeout=0.25)
                     yield {"event": "generation", "data": json.dumps(update)}
                 except TimeoutError:
                     continue
             result = await task
+            while not queue.empty():
+                yield {"event": "generation", "data": json.dumps(queue.get_nowait())}
             simulator = simulator_for(payload.block_id)
             baseline = simulator.baseline.total_exposure
-            bundle = kernels_for(payload.block_id)
             plans = []
             for name, candidate in result.plans.items():
                 plans.append(
@@ -327,6 +426,33 @@ async def optimize_endpoint(payload: OptimizeRequest):
                     }
                 ),
             }
+        except Exception as error:
+            yield {
+                "event": "error",
+                "data": json.dumps(
+                    {
+                        "code": "ERR_SOLVER_DIVERGED"
+                        if isinstance(error, ValueError)
+                        else "ERR_INTERNAL",
+                        "message": str(error) or "Optimizer could not complete the run.",
+                        "run_id": run_id,
+                        "recorded_run_url": manifest(payload.block_id)
+                        .get("assets", {})
+                        .get("recorded_run", {})
+                        .get("url"),
+                    }
+                ),
+            }
+        finally:
+            if task is not None and not task.done():
+                # asyncio cannot stop the worker thread. Keep the concurrency
+                # slot reserved until it really exits, even when the client
+                # disconnects or cancels the response stream.
+                try:
+                    await asyncio.shield(task)
+                except (asyncio.CancelledError, Exception):
+                    pass
+            optimize_slot.release()
 
     return EventSourceResponse(
         events(),

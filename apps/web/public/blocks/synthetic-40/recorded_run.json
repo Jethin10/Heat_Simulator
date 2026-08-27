@@ -1,0 +1,503 @@
+{
+  "block_id": "synthetic-40",
+  "synthetic": true,
+  "seed": 42,
+  "generations": 10,
+  "warning": "Real optimizer run on development-only synthetic evidence.",
+  "plans": {
+    "maximum_cooling": {
+      "portfolio": [
+        {
+          "tool": "tree",
+          "cells": [
+            493
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            539,
+            538,
+            540,
+            499
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "green",
+          "cells": [
+            702,
+            662
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            691
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            857,
+            856,
+            858,
+            817
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            704
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            696
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            667
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            982
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            935
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            868,
+            867,
+            869,
+            828
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "roof",
+          "cells": [
+            905,
+            906,
+            907,
+            908,
+            911,
+            912,
+            913,
+            914
+          ],
+          "magnitude": 1.0,
+          "building_id": 25
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            1057
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            733,
+            732,
+            734,
+            773
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            861,
+            860,
+            862,
+            821
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            980,
+            979,
+            981,
+            940
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            738,
+            737,
+            739,
+            698
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            811,
+            810,
+            812,
+            771
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        }
+      ],
+      "objectives": [
+        52080.15100582646,
+        287000000.0,
+        2200.0,
+        170.0
+      ]
+    },
+    "balanced": {
+      "portfolio": [
+        {
+          "tool": "green",
+          "cells": [
+            702,
+            662
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            652
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            857,
+            856,
+            858,
+            817
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            704
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            697
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            942
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            413
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            934
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            1057
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            733,
+            732,
+            734,
+            773
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            861,
+            860,
+            862,
+            821
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            977
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            1021,
+            1020,
+            981,
+            1061
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            699,
+            698,
+            700,
+            659
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            812,
+            811,
+            813,
+            772
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "green",
+          "cells": [
+            707,
+            706
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            746,
+            745,
+            747,
+            786
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            750,
+            749,
+            751,
+            790
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            868,
+            867,
+            869,
+            828
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        }
+      ],
+      "objectives": [
+        52851.45455651389,
+        152000000.0,
+        2800.0,
+        180.0
+      ]
+    },
+    "low_resource": {
+      "portfolio": [
+        {
+          "tool": "green",
+          "cells": [
+            702,
+            662
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            652
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            857,
+            856,
+            858,
+            817
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            706
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            617
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "tree",
+          "cells": [
+            935
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            733,
+            732,
+            734,
+            773
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            861,
+            860,
+            862,
+            821
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            1021,
+            1020,
+            981,
+            1061
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            699,
+            698,
+            700,
+            659
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        },
+        {
+          "tool": "pavement",
+          "cells": [
+            810,
+            809,
+            811,
+            770
+          ],
+          "magnitude": 1.0,
+          "building_id": null
+        }
+      ],
+      "objectives": [
+        57198.766592107284,
+        91000000.0,
+        1400.0,
+        90.0
+      ]
+    }
+  }
+}

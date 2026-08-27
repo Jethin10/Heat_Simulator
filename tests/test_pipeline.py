@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,7 @@ from pipeline.build import build
 from pipeline.osm import building_height, transformer
 from pipeline.population import build_population_proxy
 from pipeline.thermal import sanitize_temperature
+from scripts.check_block import check
 
 
 def test_population_proxy_is_calibrated_to_declared_total() -> None:
@@ -60,3 +62,116 @@ def test_every_cost_has_source_and_retrieval_date() -> None:
     for value in costs.values():
         assert value["source"]
         assert value["retrieved"]
+
+
+def test_local_evidence_pipeline_builds_complete_production_bundle(tmp_path: Path) -> None:
+    origin_east, origin_north = 500_000.0, 2_900_000.0
+    osm_path = tmp_path / "osm.geojson"
+    osm_path.write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [origin_east + 10, origin_north - 10],
+                                    [origin_east + 35, origin_north - 10],
+                                    [origin_east + 35, origin_north - 35],
+                                    [origin_east + 10, origin_north - 35],
+                                    [origin_east + 10, origin_north - 10],
+                                ]
+                            ],
+                        },
+                        "properties": {"building": "commercial", "building:levels": "3"},
+                    },
+                    {
+                        "type": "Feature",
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [
+                                [origin_east, origin_north - 55],
+                                [origin_east + 100, origin_north - 55],
+                            ],
+                        },
+                        "properties": {"highway": "primary"},
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    shape = (20, 20)
+    landcover_path = tmp_path / "landcover.npz"
+    np.savez_compressed(
+        landcover_path,
+        red=np.full(shape, 0.20),
+        nir=np.full(shape, 0.32),
+        green=np.full(shape, 0.24),
+    )
+    yy, xx = np.indices(shape)
+    thermal_path = tmp_path / "thermal.npz"
+    np.savez_compressed(
+        thermal_path,
+        surface_k=305.0 + 0.03 * xx + 0.02 * yy,
+        qa_pixel=np.zeros(shape, dtype=np.uint16),
+        st_qa_k=np.full(shape, 1.0),
+        cell_size_m=np.asarray(5.0),
+    )
+    weather_path = tmp_path / "weather.json"
+    weather_path.write_text(
+        json.dumps(
+            {
+                "source": "test station",
+                "t_air_k": 304.0,
+                "rh_pct": 58.0,
+                "wind_ms": 2.4,
+                "wind_dir_deg": 270.0,
+                "wind_measurement_height_m": 10.0,
+                "sw_down_wm2": 850.0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    config = {
+        "block_id": "production-fixture",
+        "bbox_wgs84": [91.73, 26.18, 91.731, 26.181],
+        "scene": "LC09_TEST",
+        "datetime": "2026-05-04T14:00:00+05:30",
+        "timezone": "Asia/Kolkata",
+        "grid": {
+            "width": 20,
+            "height": 20,
+            "cell_size_m": 5.0,
+            "epsg": 32646,
+            "origin_east": origin_east,
+            "origin_north": origin_north,
+        },
+        "sources_epsg": {"osm": 32646},
+        "sources": {
+            "osm": str(osm_path),
+            "landcover": str(landcover_path),
+            "thermal": str(thermal_path),
+            "weather": str(weather_path),
+        },
+        "population": {"ward_population": 5000, "outdoor_exposure_share": 0.10},
+        "calibration": {"max_nfev": 4},
+        "recorded_run": {"population": 20, "generations": 1, "seed": 7},
+    }
+    output = tmp_path / "production"
+    stages = build(config, output)
+    assert [stage["stage"] for stage in stages] == [
+        "osm",
+        "landcover",
+        "thermal",
+        "weather",
+        "population",
+        "solve",
+        "kernels",
+    ]
+    assert check(output) == []
+    assert (output / "recorded_run.json").is_file()
+    assert json.loads((output / "meta.json").read_text(encoding="utf-8"))["synthetic"] is False

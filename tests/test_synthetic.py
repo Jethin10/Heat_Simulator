@@ -19,12 +19,16 @@ def test_synthetic_bundle_is_deterministic_and_complete(tmp_path: Path) -> None:
 
     expected = {
         "baseline.json",
+        "buildings.geojson",
         "exposure.bin",
         "grid.bin",
         "kernels.bin",
         "legality.bin",
         "manifest.json",
         "meta.json",
+        "preview.png",
+        "recorded_run.json",
+        "roads.geojson",
         "source.bin",
         "uq",
         "vent.bin",
@@ -49,6 +53,10 @@ def test_synthetic_bundle_is_deterministic_and_complete(tmp_path: Path) -> None:
         "vent",
         "legality",
         "baseline",
+        "buildings",
+        "roads",
+        "recorded_run",
+        "preview",
     }
     assert len(baseline["fields"]["tool_exposure"]) == 5 * 20 * 20
     assert len(baseline["fields"]["vent_sensitivity"]) == 20 * 20

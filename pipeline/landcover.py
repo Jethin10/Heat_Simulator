@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
+from rasterio.enums import Resampling
+from rasterio.warp import reproject
 
 
 def spectral_indices(
@@ -27,3 +31,47 @@ def classify(
     f_veg = np.where(building | water, 0.0, f_veg)
     canopy = np.where((ndvi > 0.45) & ~building & ~water, f_veg, 0.0)
     return {"ndvi": ndvi, "ndwi": ndwi, "water": water, "f_veg": f_veg, "canopy_frac": canopy}
+
+
+def _resample_array(values: np.ndarray, shape_out: tuple[int, int]) -> np.ndarray:
+    if values.shape == shape_out:
+        return np.asarray(values, dtype=np.float64)
+    from scipy.ndimage import zoom
+
+    factors = (shape_out[0] / values.shape[0], shape_out[1] / values.shape[1])
+    return zoom(np.asarray(values, dtype=np.float64), factors, order=1)
+
+
+def load_landcover(path: Path, grid, band_map: dict | None = None) -> dict[str, np.ndarray]:
+    """Load red/NIR/green evidence from NPZ or a georeferenced raster."""
+    if path.suffix.lower() == ".npz":
+        with np.load(path) as values:
+            missing = {"red", "nir", "green"} - set(values.files)
+            if missing:
+                raise ValueError(f"land-cover NPZ is missing bands: {', '.join(sorted(missing))}")
+            red, nir, green = (
+                _resample_array(values[name], grid.shape) for name in ("red", "nir", "green")
+            )
+    else:
+        import rasterio
+
+        indexes = {"red": 1, "nir": 2, "green": 3, **(band_map or {})}
+        projected = {}
+        with rasterio.open(path) as source:
+            for name, band in indexes.items():
+                target = np.empty(grid.shape, dtype=np.float32)
+                reproject(
+                    rasterio.band(source, int(band)),
+                    target,
+                    src_transform=source.transform,
+                    src_crs=source.crs,
+                    dst_transform=grid.transform,
+                    dst_crs=f"EPSG:{grid.epsg}",
+                    resampling=Resampling.bilinear,
+                )
+                projected[name] = target
+        red, nir, green = projected["red"], projected["nir"], projected["green"]
+    if not all(np.all(np.isfinite(values)) for values in (red, nir, green)):
+        raise ValueError("land-cover source contains non-finite reflectance")
+    ndvi, ndwi = spectral_indices(red, nir, green)
+    return {"red": red, "nir": nir, "green": green, "ndvi": ndvi, "ndwi": ndwi}

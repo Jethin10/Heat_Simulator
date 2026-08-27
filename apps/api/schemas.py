@@ -2,17 +2,21 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class InterventionModel(BaseModel):
+class ApiModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class InterventionModel(ApiModel):
     tool: Literal["tree", "water", "roof", "pavement", "green"]
     cells: list[int] = Field(min_length=1)
     magnitude: float = Field(default=1.0, gt=0, le=10)
     building_id: int | None = None
 
 
-class SimulateRequest(BaseModel):
+class SimulateRequest(ApiModel):
     block_id: str
     kernel_version: int
     interventions: list[InterventionModel] = Field(default_factory=list, max_length=500)
@@ -21,13 +25,13 @@ class SimulateRequest(BaseModel):
     )
 
 
-class ConstraintsModel(BaseModel):
+class ConstraintsModel(ApiModel):
     budget_paise: int = Field(ge=0)
     water_lpd: int = Field(ge=0)
     land_m2: int = Field(ge=0)
 
 
-class OptimizeRequest(BaseModel):
+class OptimizeRequest(ApiModel):
     block_id: str
     constraints: ConstraintsModel
     objectives: list[Literal["exposure", "cost", "water", "land"]] = Field(
@@ -39,7 +43,7 @@ class OptimizeRequest(BaseModel):
     fixed_interventions: list[InterventionModel] = Field(default_factory=list, max_length=500)
 
 
-class ExportRequest(BaseModel):
+class ExportRequest(ApiModel):
     block_id: str
     portfolio: list[InterventionModel] = Field(default_factory=list, max_length=500)
     format: Literal["pdf", "geojson", "csv"]

@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import numpy as np
 
+from optimizer.encoding import placement_for_anchor
 from simulation.geometry import solar_position
 from simulation.grid import Weather, synthetic_grid
 from simulation.interventions import TOOLS, Intervention, Tool, apply_properties, legal_mask
 from simulation.kernels import truncate_response
 from simulation.simulator import Simulator
+from simulation.surface import solve_surface
 from simulation.ventilation import aerodynamic_resistance, solve_wind
 
 
@@ -32,6 +34,36 @@ def test_baseline_obeys_temperature_and_maximum_principle_contracts() -> None:
     assert result.t_air_k.max() <= max(result.t_surface_k.max(), 304.0) + 1e-6
     assert np.all(np.isfinite(result.fingerprints))
     assert np.all((result.fingerprints >= 0) & (result.fingerprints <= 1))
+
+
+def test_third_radiative_pass_moves_surface_less_than_005_k() -> None:
+    grid = synthetic_grid(20)
+    weather = Weather()
+    wind = solve_wind(grid, weather)
+    resistance = aerodynamic_resistance(grid, wind.speed)
+    from simulation.geometry import shadow_fraction
+
+    f_sun = shadow_fraction(
+        grid.building_height_m.reshape(grid.height, grid.width),
+        grid.canopy_frac.reshape(grid.height, grid.width),
+        25.0,
+        255.0,
+        grid.cell_size_m,
+    ).ravel()
+    two_pass, _ = solve_surface(grid, weather, Simulator(grid).calibration, resistance, f_sun, 2)
+    three_pass, _ = solve_surface(grid, weather, Simulator(grid).calibration, resistance, f_sun, 3)
+    assert np.max(np.abs(three_pass - two_pass)) < 0.05
+
+
+def test_cool_pavement_lowers_surface_but_raises_pedestrian_mrt() -> None:
+    grid = synthetic_grid(20)
+    anchor = int(np.flatnonzero(legal_mask(grid, "pavement"))[0])
+    pavement = placement_for_anchor(grid, "pavement", anchor)
+    simulator = Simulator(grid)
+    changed = simulator.run((pavement,))
+    cells = list(pavement.cells)
+    assert np.mean(changed.t_surface_k[cells]) < np.mean(simulator.baseline.t_surface_k[cells])
+    assert np.mean(changed.mrt_k[cells]) > np.mean(simulator.baseline.mrt_k[cells])
 
 
 def test_legal_tree_changes_accurate_solution_and_resources() -> None:

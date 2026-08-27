@@ -33,6 +33,8 @@ The API is at `http://localhost:8000`, its OpenAPI document is at `/openapi.json
 
 For a separately hosted frontend, set `HEATRX_ALLOWED_ORIGINS` to a comma-separated origin list. Set `HEATRX_BLOCKS_ROOT` when block bundles are mounted outside `apps/web/public/blocks`.
 
+The API container is defined in [`Dockerfile.api`](Dockerfile.api). If it sits behind nginx, use the SSE-safe settings in [`deploy/nginx.conf`](deploy/nginx.conf); optimizer buffering must remain disabled or generation events will arrive only after the run finishes.
+
 ## Build a bundle
 
 The complete deterministic development bundle:
@@ -51,6 +53,8 @@ python -m pipeline.build `
 ```
 
 Stages are independently cached and can be selected with `--stage osm|landcover|thermal|weather|population|solve|kernels`. Missing production evidence fails loudly rather than being replaced with synthetic values.
+
+Start from [`data/blocks/example-config.yaml`](data/blocks/example-config.yaml). The OSM input may be GeoJSON or Overpass JSON; land cover is either a georeferenced raster or an NPZ containing `red`, `nir`, and `green`; thermal evidence is an NPZ containing `surface_k`, `qa_pixel`, `st_qa_k`, and optionally `cell_size_m`; weather is JSON containing air temperature, humidity, wind speed/direction, measurement height, and optional shortwave irradiance. A successful production build emits every frontend asset plus a calibrated `meta.json`, five wind-response sets, a real recorded optimizer run, and a hash-checked manifest.
 
 ## Validate and benchmark
 

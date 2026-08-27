@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 
@@ -36,3 +38,38 @@ def aggregate_area_weighted(
     width = values.shape[1] // integer_ratio
     cropped = values[: height * integer_ratio, : width * integer_ratio]
     return np.nanmean(cropped.reshape(height, integer_ratio, width, integer_ratio), axis=(1, 3))
+
+
+def load_thermal(path: Path) -> dict[str, np.ndarray | float]:
+    """Load a prepared Landsat footprint without inventing missing QA evidence."""
+    if path.suffix.lower() != ".npz":
+        raise ValueError("thermal evidence must be an NPZ with surface_k, qa_pixel and st_qa_k")
+    with np.load(path) as values:
+        missing = {"surface_k", "qa_pixel", "st_qa_k"} - set(values.files)
+        if missing:
+            raise ValueError(f"thermal NPZ is missing: {', '.join(sorted(missing))}")
+        surface = np.asarray(values["surface_k"], dtype=np.float64)
+        qa_pixel = np.asarray(values["qa_pixel"], dtype=np.uint16)
+        st_qa = np.asarray(values["st_qa_k"], dtype=np.float64)
+        source_cell_m = float(values["cell_size_m"]) if "cell_size_m" in values else 30.0
+    if surface.shape != qa_pixel.shape or surface.shape != st_qa.shape:
+        raise ValueError("thermal evidence arrays must have identical shapes")
+    valid = landsat_valid_mask(qa_pixel, st_qa)
+    cloud_pct = 100.0 * (1.0 - valid.mean())
+    qa_coverage = float(np.mean(np.isfinite(st_qa) & (st_qa < 2.0)))
+    if cloud_pct >= 5.0:
+        raise ValueError(f"thermal scene has {cloud_pct:.2f}% invalid/cloud cells; limit is <5%")
+    if qa_coverage < 0.90:
+        raise ValueError(f"ST_QA <2 K coverage is {qa_coverage:.2%}; minimum is 90%")
+    sanitized = surface.copy()
+    if valid.any():
+        sanitized[valid] = sanitize_temperature(surface[valid])
+    sanitized[~valid] = np.nan
+    return {
+        "surface_k": sanitized,
+        "valid": valid,
+        "st_qa_k": st_qa,
+        "cell_size_m": source_cell_m,
+        "cloud_pct": cloud_pct,
+        "st_qa_mean_k": float(np.mean(st_qa[valid])),
+    }

@@ -58,7 +58,7 @@ class Simulator:
         ).ravel()
         surface, terms = solve_surface(modified, self.weather, self.calibration, resistance, f_sun)
         operator: AirOperator = assemble_air_operator(modified, self.calibration, wind, resistance)
-        air = solve_air(operator, surface, self.weather, self.calibration)
+        air = solve_air(operator, modified, surface, self.weather, self.calibration)
         mrt = mean_radiant_temperature(modified, self.weather, surface, terms["incident"], f_sun)
         utci = utci_field(air, mrt, wind.speed, self.weather.rh_pct)
         exposure = exposure_field(modified, utci)

@@ -83,8 +83,15 @@ def mutate(
         )
         if legal.size == 0:
             continue
+        anchor = items[index].cells[0]
+        anchor_x, anchor_y = anchor % grid.width, anchor // grid.width
+        radius_cells = 25.0 / grid.cell_size_m
+        nearby = legal[
+            np.hypot(legal % grid.width - anchor_x, legal // grid.width - anchor_y) <= radius_cells
+        ]
+        choices = nearby if nearby.size else legal
         try:
-            items[index] = placement_for_anchor(grid, tool, int(rng.choice(legal)))
+            items[index] = placement_for_anchor(grid, tool, int(rng.choice(choices)))
         except ValueError:
             continue
     if rng.random() < 0.10:
@@ -99,3 +106,23 @@ def mutate(
         except ValueError:
             pass
     return tuple(items[:120])
+
+
+def crossover(
+    first: tuple[Intervention, ...],
+    second: tuple[Intervention, ...],
+    grid,
+    rng: np.random.Generator,
+) -> tuple[Intervention, ...]:
+    """Spatial one-point crossover that preserves coherent placement clusters."""
+    vertical = bool(rng.integers(2))
+    extent = grid.width if vertical else grid.height
+    split = int(rng.integers(1, max(2, extent)))
+
+    def side(item: Intervention) -> int:
+        anchor = item.cells[0]
+        return anchor % grid.width if vertical else anchor // grid.width
+
+    child = [item for item in first if side(item) < split]
+    child.extend(item for item in second if side(item) >= split)
+    return tuple(child[:120])

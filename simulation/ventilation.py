@@ -90,14 +90,19 @@ def solve_wind(
 def aerodynamic_resistance(grid: Grid, speed: NDArray[np.float64]) -> NDArray[np.float64]:
     land = grid.land_class
     z0m = np.select(
-        [land == 4, land == 1, np.isin(land, [3, 5]), land == 2],
-        [0.0002, 0.005, 0.03, 0.5],
+        [land == 4, np.isin(land, [1, 2, 6]), land == 3, land == 5],
+        [0.0002, 0.005, 0.5, 0.8],
         default=0.03,
     )
-    displacement = np.select([land == 2, land == 5], [3.0, 5.0], default=0.0)
-    z0m = np.where(land == 5, 0.8, z0m)
+    displacement = np.select(
+        [land == 3, land == 5],
+        [0.7 * grid.building_height_m, 5.0],
+        default=0.0,
+    )
     z_rel = np.maximum(2.0, 10.0 * z0m)
-    _z_ref = displacement + z_rel
+    z_ref = displacement + z_rel
+    if np.any(z_ref - displacement <= 0) or np.any(z_rel / z0m < 10.0 - 1e-9):
+        raise ValueError("aerodynamic reference height violates the roughness-layer contract")
     u_ref = np.maximum(np.asarray(speed), 0.30)
     resistance = np.log(z_rel / z0m) * np.log(z_rel / (0.1 * z0m)) / (0.41**2 * u_ref)
     if not np.all(np.isfinite(resistance) & (resistance > 0)):

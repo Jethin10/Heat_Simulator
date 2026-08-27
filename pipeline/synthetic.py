@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 from pipeline.pack import GRID_FIELDS, GridHeader, block_id_hash, write_grid
 
@@ -38,14 +39,16 @@ class Tool:
     land_m2: int
     sprite_index: int
     porosity_delta: float
+    min_cells: int = 1
+    brush: str = "point"
 
 
 TOOLS = (
     Tool("tree", "Tree", 4_000_000, 200, 20, 0, -0.30),
-    Tool("water", "Water", 50_000_000, 1_800, 100, 1, 0.0),
-    Tool("roof", "Cool roof", 20_000_000, 0, 0, 2, 0.0),
-    Tool("pavement", "Cool pavement", 10_000_000, 0, 0, 3, 0.0),
-    Tool("green", "Green", 15_000_000, 600, 10, 4, -0.10),
+    Tool("water", "Water", 50_000_000, 1_800, 100, 1, 0.0, 4, "area"),
+    Tool("roof", "Cool roof", 20_000_000, 0, 0, 2, 0.0, 1, "building"),
+    Tool("pavement", "Cool pavement", 10_000_000, 0, 0, 3, 0.0, 4, "area"),
+    Tool("green", "Green", 15_000_000, 600, 10, 4, -0.10, 2, "area"),
 )
 
 FINGERPRINT_NAMES = (
@@ -401,8 +404,9 @@ def build_synthetic(out_dir: Path, size: int = 40) -> None:
             {
                 "wind_dir_deg": wind_direction,
                 "path": f"uq/wind-{wind_direction}",
-                "assets": {
+                **{
                     name: {
+                        "url": f"/blocks/{block_id}/uq/wind-{wind_direction}/{name}.bin",
                         "bytes": (wind_root / f"{name}.bin").stat().st_size,
                         "sha256": _sha256(wind_root / f"{name}.bin"),
                     }
@@ -464,6 +468,111 @@ def build_synthetic(out_dir: Path, size: int = 40) -> None:
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
+    def cell_polygon(cell: int) -> list[list[float]]:
+        x, y = cell % size, cell // size
+        x0, y0 = x * 12.5, -y * 12.5
+        return [
+            [x0, y0],
+            [x0 + 12.5, y0],
+            [x0 + 12.5, y0 - 12.5],
+            [x0, y0 - 12.5],
+            [x0, y0],
+        ]
+
+    buildings = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [cell_polygon(int(cell))]},
+            "properties": {
+                "building_id": int(cell) // 36,
+                "height_m": 8.0 + 2.0 * (int(cell) % 4),
+                "height_inferred": True,
+            },
+        }
+        for cell in np.flatnonzero(land == 3)
+    ]
+    roads = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [cell_polygon(int(cell))]},
+            "properties": {"road_class": 2},
+        }
+        for cell in np.flatnonzero(land == 1)
+    ]
+    (out_dir / "buildings.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": buildings}, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    (out_dir / "roads.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": roads}, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    from optimizer.nsga import optimize
+    from simulation.grid import synthetic_grid
+    from simulation.kernels import KernelBundle, KernelPatch
+    from simulation.simulator import Simulator
+
+    runtime_patches = {
+        cell: KernelPatch(cell, x0, y0, patch_w, patch_h, values, 0.97)
+        for cell, (x0, y0, patch_w, patch_h, values) in enumerate(patches)
+    }
+    runtime_bundle = KernelBundle(
+        size,
+        size,
+        runtime_patches,
+        sources.astype(np.float64),
+        exposure.astype(np.float64),
+        vent_sensitivity.astype(np.float64),
+        tuple(tool.id for tool in TOOLS),
+    )
+    recorded_result = optimize(
+        runtime_bundle,
+        Simulator(synthetic_grid(size, 500.0 / size)),
+        {"budget_paise": 300_000_000, "water_lpd": 8_000, "land_m2": 1_500},
+        population_size=40,
+        generations=10,
+        seed=42,
+    )
+    recorded = {
+        "block_id": block_id,
+        "synthetic": True,
+        "seed": recorded_result.seed,
+        "generations": recorded_result.generations,
+        "warning": "Real optimizer run on development-only synthetic evidence.",
+        "plans": {
+            name: {
+                "portfolio": [
+                    {
+                        "tool": item.tool,
+                        "cells": list(item.cells),
+                        "magnitude": item.magnitude,
+                        "building_id": item.building_id,
+                    }
+                    for item in candidate.portfolio
+                ],
+                "objectives": candidate.objectives,
+            }
+            for name, candidate in recorded_result.plans.items()
+        },
+    }
+    (out_dir / "recorded_run.json").write_text(json.dumps(recorded, indent=2), encoding="utf-8")
+    palette = np.asarray(
+        [
+            [194, 166, 116],
+            [70, 68, 64],
+            [140, 134, 124],
+            [185, 176, 160],
+            [54, 119, 155],
+            [61, 118, 72],
+            [82, 80, 76],
+            [178, 151, 105],
+        ],
+        dtype=np.uint8,
+    )
+    Image.fromarray(palette[land].reshape(size, size, 3)).resize((size * 4, size * 4)).save(
+        out_dir / "preview.png"
+    )
+
     assets = {}
     for name in (
         "grid.bin",
@@ -473,9 +582,13 @@ def build_synthetic(out_dir: Path, size: int = 40) -> None:
         "vent.bin",
         "legality.bin",
         "baseline.json",
+        "buildings.geojson",
+        "roads.geojson",
+        "recorded_run.json",
+        "preview.png",
     ):
         asset_path = out_dir / name
-        assets[name.removesuffix(".bin").removesuffix(".json")] = {
+        assets[Path(name).stem] = {
             "url": f"/blocks/{block_id}/{name}",
             "bytes": asset_path.stat().st_size,
             "sha256": _sha256(asset_path),
