@@ -1,1 +1,1 @@
-"""Operational validation and capture commands."""
+"""Command-line validation and bundle maintenance utilities."""
