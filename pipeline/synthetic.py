@@ -555,7 +555,11 @@ def build_synthetic(out_dir: Path, size: int = 40) -> None:
             for name, candidate in recorded_result.plans.items()
         },
     }
-    (out_dir / "recorded_run.json").write_text(json.dumps(recorded, indent=2), encoding="utf-8")
+    # Compact JSON has no platform-translated newlines, so the committed file
+    # retains the same manifest hash on Windows and Linux checkouts.
+    (out_dir / "recorded_run.json").write_text(
+        json.dumps(recorded, separators=(",", ":")), encoding="utf-8"
+    )
     palette = np.asarray(
         [
             [194, 166, 116],

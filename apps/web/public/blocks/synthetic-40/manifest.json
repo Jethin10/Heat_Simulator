@@ -54,8 +54,8 @@
     },
     "recorded_run": {
       "url": "/blocks/synthetic-40/recorded_run.json",
-      "bytes": 10080,
-      "sha256": "5ed15a3c1e5b4627c7ad616f6ab2e708ff5a8e40e43b6518c58321545561540f"
+      "bytes": 3959,
+      "sha256": "af3d6955c3fa6351053b1dcc732cc621ed5364ceaf511bf302cfd59f85256462"
     },
     "preview": {
       "url": "/blocks/synthetic-40/preview.png",
