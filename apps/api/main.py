@@ -1,0 +1,357 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import secrets
+from collections import defaultdict, deque
+from time import monotonic, perf_counter
+
+import numpy as np
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sse_starlette.sse import EventSourceResponse
+
+from apps.api.errors import ApiError
+from apps.api.schemas import ExportRequest, OptimizeRequest, SimulateRequest
+from apps.api.services import (
+    encode_float,
+    encode_temperature,
+    export_data_url,
+    kernels_for,
+    manifest,
+    simulator_for,
+    to_interventions,
+    uq_kernels_for,
+    validate_constraints,
+)
+from optimizer.nsga import optimize
+from optimizer.uncertainty import sensitivity_interval
+from simulation.interventions import TOOLS, validate_portfolio
+
+simulate_slots = asyncio.Semaphore(4)
+optimize_slot = asyncio.Semaphore(1)
+rate_windows: dict[str, deque[float]] = defaultdict(deque)
+app = FastAPI(title="HeatRx API", version="1.0.0")
+allowed_origins = [
+    value.strip()
+    for value in os.getenv("HEATRX_ALLOWED_ORIGINS", "http://localhost:3000").split(",")
+    if value.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+
+
+def intervention_error(error: ValueError) -> ApiError:
+    message = str(error)
+    code = "ERR_INVALID_INTERVENTION"
+    if "at least" in message or "contiguous" in message:
+        code = "ERR_TOO_SMALL"
+    elif "spaced" in message:
+        code = "ERR_TOO_CLOSE"
+    elif "already" in message:
+        code = "ERR_ALREADY_APPLIED"
+    elif "illegal" in message:
+        code = "ERR_ILLEGAL_CELL"
+    return ApiError(400, code, message)
+
+
+@app.exception_handler(ApiError)
+async def api_error_handler(_request: Request, error: ApiError) -> JSONResponse:
+    return JSONResponse(error.payload(), status_code=error.status_code)
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(_request: Request, error: Exception) -> JSONResponse:
+    wrapped = ApiError(
+        500,
+        "ERR_INTERNAL",
+        "The backend could not complete the request.",
+        {"type": type(error).__name__},
+    )
+    return JSONResponse(wrapped.payload(), status_code=500)
+
+
+@app.middleware("http")
+async def enforce_limits(request: Request, call_next):
+    if int(request.headers.get("content-length", "0") or 0) > 1_000_000:
+        error = ApiError(413, "ERR_BODY_TOO_LARGE", "Request body exceeds 1 MB.")
+        return JSONResponse(error.payload(), status_code=413)
+    if request.url.path == "/api/simulate":
+        key = request.client.host if request.client else "unknown"
+        now = monotonic()
+        window = rate_windows[key]
+        while window and now - window[0] > 60:
+            window.popleft()
+        if len(window) >= 30:
+            retry = max(1, int(60 - (now - window[0])))
+            error = ApiError(
+                429, "ERR_RATE_LIMITED", "Simulation rate limit exceeded.", {"retry_after_s": retry}
+            )
+            return JSONResponse(error.payload(), status_code=429)
+        window.append(now)
+    response = await call_next(request)
+    response.headers["X-Trace-Id"] = secrets.token_hex(10)
+    return response
+
+
+@app.get("/api/block/{block_id}")
+async def get_block(block_id: str) -> dict:
+    return manifest(block_id)
+
+
+@app.post("/api/simulate")
+async def simulate(payload: SimulateRequest) -> dict:
+    metadata = manifest(payload.block_id)
+    if payload.kernel_version != metadata["kernel_version"]:
+        raise ApiError(
+            409,
+            "ERR_KERNEL_VERSION_MISMATCH",
+            "Client kernel bundle is stale.",
+            {"expected": metadata["kernel_version"], "received": payload.kernel_version},
+        )
+    portfolio = to_interventions(payload.interventions)
+    validate_constraints(portfolio, metadata["defaults"])
+    simulator = simulator_for(payload.block_id)
+    baseline = simulator.baseline
+    async with simulate_slots:
+        try:
+            result = await asyncio.wait_for(asyncio.to_thread(simulator.run, portfolio), timeout=10)
+        except TimeoutError as error:
+            raise ApiError(
+                422, "ERR_SOLVER_DIVERGED", "Accurate simulation exceeded 10 seconds."
+            ) from error
+        except ValueError as error:
+            raise intervention_error(error) from error
+    mapping = {
+        "t_air": result.t_air_k,
+        "t_surf": result.t_surface_k,
+        "mrt": result.mrt_k,
+        "utci": result.utci_k,
+        "exposure": result.exposure,
+        "wind": result.wind.speed,
+    }
+    fields = {}
+    for name in payload.return_fields:
+        fields[name] = (
+            encode_float(mapping[name])
+            if name in {"exposure", "wind"}
+            else encode_temperature(mapping[name])
+        )
+    delta_exposure = result.total_exposure - baseline.total_exposure
+    warnings = []
+    for item in portfolio:
+        if item.tool != "tree":
+            continue
+        cells = list(item.cells)
+        base_speed = max(float(np.mean(baseline.wind.speed[cells])), 0.3)
+        slowdown = (
+            float(np.mean(baseline.wind.speed[cells] - result.wind.speed[cells])) / base_speed
+        )
+        if slowdown > 0.10:
+            warnings.append(
+                {
+                    "code": "VENTILATION_PENALTY",
+                    "cells": cells,
+                    "message": (
+                        f"Canopy reduces local airflow by {slowdown * 100:.0f}%; "
+                        "porous-flow screening proxy, not CFD."
+                    ),
+                }
+            )
+    metrics = {
+        "exposure": {
+            "baseline": baseline.total_exposure,
+            "value": result.total_exposure,
+            "delta_pct": delta_exposure / max(baseline.total_exposure, 1e-9) * 100,
+        },
+        "mean_t_air_k": {
+            "baseline": float(baseline.t_air_k.mean()),
+            "value": float(result.t_air_k.mean()),
+            "delta_k": float(result.t_air_k.mean() - baseline.t_air_k.mean()),
+        },
+        "peak_t_surf_k": {
+            "baseline": float(baseline.t_surface_k.max()),
+            "value": float(result.t_surface_k.max()),
+            "delta_k": float(result.t_surface_k.max() - baseline.t_surface_k.max()),
+        },
+        "mean_mrt_k": {
+            "baseline": float(baseline.mrt_k.mean()),
+            "value": float(result.mrt_k.mean()),
+            "delta_k": float(result.mrt_k.mean() - baseline.mrt_k.mean()),
+        },
+        **result.resources,
+        "cooling_roi": -delta_exposure / max(result.resources["cost_paise"] / 10_000_000, 1e-9),
+    }
+    fingerprint_deltas = [
+        {
+            "cell": cell,
+            **dict(
+                zip(
+                    ("R", "H", "E", "V", "A"),
+                    (result.fingerprints[cell] - baseline.fingerprints[cell]).round(5),
+                    strict=True,
+                )
+            ),
+        }
+        for item in portfolio
+        for cell in item.cells
+    ]
+    return {
+        "run_id": f"sim_{secrets.token_hex(8)}",
+        "compute_ms": result.compute_ms,
+        "metrics": metrics,
+        "fields": fields,
+        "fingerprint_deltas": fingerprint_deltas,
+        "warnings": warnings,
+    }
+
+
+@app.post("/api/optimize")
+async def optimize_endpoint(payload: OptimizeRequest):
+    if optimize_slot.locked():
+        raise ApiError(
+            503,
+            "ERR_OPTIMIZER_BUSY",
+            "Optimizer is busy.",
+            {"queue_position": 1},
+        )
+    constraints = payload.constraints.model_dump()
+    fixed = to_interventions(payload.fixed_interventions)
+    validate_constraints(fixed, constraints)
+    simulator = simulator_for(payload.block_id)
+    try:
+        validate_portfolio(simulator.grid, fixed)
+    except ValueError as error:
+        raise intervention_error(error) from error
+    if constraints["budget_paise"] < min(tool.cost_paise for tool in TOOLS.values()):
+        raise ApiError(
+            400,
+            "ERR_INFEASIBLE_BUDGET",
+            "Budget is below the cheapest legal intervention unit.",
+            {"minimum_budget_paise": min(tool.cost_paise for tool in TOOLS.values())},
+        )
+
+    async def events():
+        run_id = f"opt_{secrets.token_hex(8)}"
+        started = perf_counter()
+        yield {
+            "event": "started",
+            "data": json.dumps({"run_id": run_id, "estimated_ms": 8000}),
+        }
+        async with optimize_slot:
+            queue: asyncio.Queue = asyncio.Queue()
+            loop = asyncio.get_running_loop()
+
+            def progress(value: dict) -> None:
+                loop.call_soon_threadsafe(queue.put_nowait, value)
+
+            task = asyncio.create_task(
+                asyncio.to_thread(
+                    optimize,
+                    kernels_for(payload.block_id),
+                    simulator_for(payload.block_id),
+                    constraints,
+                    payload.population,
+                    payload.generations,
+                    payload.seed,
+                    progress,
+                    fixed,
+                )
+            )
+            while not task.done():
+                try:
+                    update = await asyncio.wait_for(queue.get(), timeout=0.25)
+                    yield {"event": "generation", "data": json.dumps(update)}
+                except TimeoutError:
+                    continue
+            result = await task
+            simulator = simulator_for(payload.block_id)
+            baseline = simulator.baseline.total_exposure
+            bundle = kernels_for(payload.block_id)
+            plans = []
+            for name, candidate in result.plans.items():
+                plans.append(
+                    {
+                        "name": name,
+                        "portfolio": [
+                            {
+                                "tool": item.tool,
+                                "cells": list(item.cells),
+                                "magnitude": item.magnitude,
+                            }
+                            for item in candidate.portfolio
+                        ],
+                        "metrics": {
+                            "exposure": candidate.objectives[0],
+                            "exposure_reduction_pct": (candidate.objectives[0] / baseline - 1)
+                            * 100,
+                            "cost_paise": candidate.objectives[1],
+                            "water_lpd": candidate.objectives[2],
+                            "land_m2": candidate.objectives[3],
+                        },
+                        "uncertainty": sensitivity_interval(
+                            bundle,
+                            simulator,
+                            candidate.portfolio,
+                            seed=payload.seed,
+                            wind_bundles=uq_kernels_for(payload.block_id),
+                        ),
+                    }
+                )
+            yield {
+                "event": "complete",
+                "data": json.dumps(
+                    {
+                        "run_id": run_id,
+                        "compute_ms": (perf_counter() - started) * 1000,
+                        "generations": result.generations,
+                        "seed": result.seed,
+                        "objective_scaling": result.objective_scaling,
+                        "plans": plans,
+                        "pareto_front": [
+                            dict(
+                                zip(
+                                    ("exposure", "cost", "water", "land"),
+                                    candidate.objectives,
+                                    strict=True,
+                                )
+                            )
+                            for candidate in result.pareto
+                        ],
+                    }
+                ),
+            }
+
+    return EventSourceResponse(
+        events(),
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
+    )
+
+
+@app.post("/api/export")
+async def export(payload: ExportRequest) -> dict:
+    portfolio = to_interventions(payload.portfolio)
+    validate_constraints(portfolio, manifest(payload.block_id)["defaults"])
+    try:
+        await asyncio.to_thread(simulator_for(payload.block_id).run, portfolio)
+    except ValueError as error:
+        raise intervention_error(error) from error
+    url, mime = await asyncio.to_thread(
+        export_data_url,
+        payload.block_id,
+        portfolio,
+        payload.format,
+        tuple(payload.include),
+    )
+    return {
+        "artifact_id": f"exp_{secrets.token_hex(8)}",
+        "format": payload.format,
+        "content_type": mime,
+        "url": url,
+    }

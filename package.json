@@ -1,0 +1,12 @@
+{
+  "name": "heatrx",
+  "private": true,
+  "packageManager": "pnpm@10.15.0",
+  "scripts": {
+    "dev": "pnpm --filter @heatrx/web dev",
+    "build": "pnpm --filter @heatrx/web build",
+    "lint": "pnpm --filter @heatrx/web lint",
+    "typecheck": "pnpm --filter @heatrx/web typecheck",
+    "test": "pnpm --filter @heatrx/web test"
+  }
+}
