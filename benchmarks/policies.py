@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from optimizer.encoding import placement_for_anchor
+from optimizer.encoding import greedy_portfolio, placement_for_anchor
 from optimizer.nsga import optimize
 from simulation.interventions import TOOLS, Intervention, legal_mask, resource_totals
 
@@ -29,13 +29,15 @@ def random_policy(
     ]
     rng.shuffle(candidates)
     portfolio: tuple[Intervention, ...] = ()
-    occupied: set[tuple[str, int]] = set()
+    # Occupancy is global across tool types: a tree and a pavement treatment
+    # cannot both claim the same physical cell.
+    occupied: set[int] = set()
     for tool, cell in candidates:
         try:
             item = placement_for_anchor(simulator.grid, tool, cell)
         except ValueError:
             continue
-        signature = {(tool, target) for target in item.cells}
+        signature = set(item.cells)
         if signature & occupied or not _fits(portfolio + (item,), constraints):
             continue
         portfolio += (item,)
@@ -68,32 +70,14 @@ def hotspot_policy(
 def greedy_policy(
     bundle, simulator, constraints: dict[str, int], _seed: int
 ) -> tuple[Intervention, ...]:
-    candidates = []
-    for tool_index, tool in enumerate(bundle.tools):
-        for cell in np.flatnonzero(np.isfinite(bundle.exposure[tool_index])):
-            benefit = -float(bundle.exposure[tool_index, cell])
-            candidates.append((benefit / max(TOOLS[tool].cost_paise, 1), tool, int(cell)))
-    candidates.sort(reverse=True)
-    portfolio: tuple[Intervention, ...] = ()
-    occupied: set[tuple[str, int]] = set()
-    for _score, tool, cell in candidates:
-        try:
-            item = placement_for_anchor(simulator.grid, tool, cell)
-        except ValueError:
-            continue
-        signature = {(tool, target) for target in item.cells}
-        if signature & occupied or not _fits(portfolio + (item,), constraints):
-            continue
-        portfolio += (item,)
-        occupied |= signature
-    return portfolio
+    return greedy_portfolio(bundle, simulator.grid, constraints)
 
 
 def heatrx_policy(
     bundle, simulator, constraints: dict[str, int], seed: int
 ) -> tuple[Intervention, ...]:
     result = optimize(bundle, simulator, constraints, population_size=60, generations=40, seed=seed)
-    return result.plans["balanced"].portfolio
+    return result.plans["maximum_cooling"].portfolio
 
 
 POLICIES: dict[str, Callable] = {

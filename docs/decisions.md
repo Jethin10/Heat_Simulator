@@ -15,3 +15,11 @@ The committed `synthetic-40` block is deterministic development data and is expl
 ## 2026-08-27 — production ingestion
 
 Pipeline stages consume local, pre-fetched evidence sources and cache them by content hash. Missing production inputs fail loudly. Demo-time and API code never contact OSM, Sentinel, Landsat, or weather providers.
+
+## 2026-08-27 — optimizer result certification
+
+Green's-function responses remain the search-time approximation, but the final diverse shortlist is re-solved with the accurate simulator before Pareto extraction and named-plan selection. The deterministic greedy comparator is seeded into NSGA-II, preventing the maximum-cooling result from silently underperforming a known feasible candidate; preview progress remains explicitly provisional until the complete event.
+
+## 2026-08-27 — synthetic benchmark boundary
+
+The five-policy, 30-seed development benchmark makes HeatRx tie greedy at −1.860% exposure rather than beat it. This is recorded as an honest go/no-go result: it validates execution and accurate result certification, but it cannot satisfy or substitute for the §20.2 superiority claim on a real calibrated block.

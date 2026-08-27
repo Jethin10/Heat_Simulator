@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from apps.api.main import app
@@ -166,3 +167,24 @@ def test_optimizer_streams_started_generation_and_three_plans() -> None:
     )
     assert generation["hypervolume"] >= 0
     assert all(name in response.text for name in ("maximum_cooling", "balanced", "low_resource"))
+    complete = next(
+        json.loads(line.removeprefix("data: "))
+        for line in response.text.splitlines()
+        if line.startswith("data: ") and '"plans"' in line
+    )
+    maximum_cooling = next(
+        plan for plan in complete["plans"] if plan["name"] == "maximum_cooling"
+    )
+    certified = client.post(
+        "/api/simulate",
+        json={
+            "block_id": "synthetic-40",
+            "kernel_version": 1,
+            "interventions": maximum_cooling["portfolio"],
+            "return_fields": [],
+        },
+    )
+    assert certified.status_code == 200, certified.text
+    assert maximum_cooling["metrics"]["exposure"] == pytest.approx(
+        certified.json()["metrics"]["exposure"]["value"]
+    )

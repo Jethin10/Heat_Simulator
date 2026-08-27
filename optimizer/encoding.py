@@ -4,7 +4,7 @@ from collections import deque
 
 import numpy as np
 
-from simulation.interventions import TOOLS, Intervention, legal_mask
+from simulation.interventions import TOOLS, Intervention, legal_mask, resource_totals
 from simulation.kernels import KernelBundle
 
 
@@ -64,6 +64,39 @@ def sample_portfolio(
         except ValueError:
             continue
     return tuple(items)
+
+
+def greedy_portfolio(
+    bundle: KernelBundle, grid, constraints: dict[str, int]
+) -> tuple[Intervention, ...]:
+    """Build the deterministic exposure-per-cost comparator used by search and benchmarks."""
+    candidates: list[tuple[float, str, int]] = []
+    for tool_index, tool in enumerate(bundle.tools):
+        for cell in np.flatnonzero(np.isfinite(bundle.exposure[tool_index])):
+            benefit = -float(bundle.exposure[tool_index, cell])
+            candidates.append((benefit / max(TOOLS[tool].cost_paise, 1), tool, int(cell)))
+    candidates.sort(reverse=True)
+    portfolio: tuple[Intervention, ...] = ()
+    occupied: set[int] = set()
+    limits = {
+        "cost_paise": constraints.get("budget_paise", constraints.get("cost_paise", 0)),
+        "water_lpd": constraints["water_lpd"],
+        "land_m2": constraints["land_m2"],
+    }
+    for _score, tool, cell in candidates:
+        try:
+            item = placement_for_anchor(grid, tool, cell)
+        except ValueError:
+            continue
+        if occupied.intersection(item.cells):
+            continue
+        proposed = portfolio + (item,)
+        totals = resource_totals(proposed)
+        if any(totals[key] > limits[key] for key in limits):
+            continue
+        portfolio = proposed
+        occupied.update(item.cells)
+    return portfolio
 
 
 def mutate(

@@ -153,7 +153,9 @@ def build_kernels(simulator: Simulator, target_mass: float = 0.97) -> KernelBund
         denominator = float(np.dot(predicted_delta, predicted_delta))
         if denominator > 1e-12:
             factor = float(np.dot(predicted_delta, accurate_delta) / denominator)
-            source[tool_index] *= np.clip(factor, 0.25, 4.0)
+            if not np.isfinite(factor) or abs(factor) > 100.0:
+                raise ValueError(f"unstable {tool} air-kernel calibration factor: {factor}")
+            source[tool_index] *= factor
 
     exposure = np.full_like(source, np.nan)
     step_k = 0.1
@@ -212,11 +214,13 @@ def build_kernels(simulator: Simulator, target_mass: float = 0.97) -> KernelBund
         predicted_direct = float(np.sum(exposure[tool_index, cells]))
         accurate_delta = accurate_result.total_exposure - baseline.total_exposure
         if abs(predicted_direct) > 1e-9:
-            exposure[tool_index] *= np.clip(
-                (accurate_delta - vent_delta) / predicted_direct,
-                0.25,
-                4.0,
-            )
+            factor = (accurate_delta - vent_delta) / predicted_direct
+            # The factor is deliberately allowed to change sign. Cool pavement
+            # can lower surface temperature while increasing pedestrian MRT;
+            # forcing a positive scale silently erases that required paradox.
+            if not np.isfinite(factor) or abs(factor) > 100.0:
+                raise ValueError(f"unstable {tool} exposure calibration factor: {factor}")
+            exposure[tool_index] *= factor
     captured = np.array([patch.captured for patch in patches.values()])
     if captured.size and (captured.min() < 0.95 or captured.mean() < 0.97 - 1e-9):
         raise ValueError("kernel truncation mass contract failed")

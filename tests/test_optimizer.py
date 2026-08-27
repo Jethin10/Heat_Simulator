@@ -5,8 +5,10 @@ from time import perf_counter
 import numpy as np
 import pytest
 
+from optimizer.encoding import placement_for_anchor
 from optimizer.nsga import optimize
 from optimizer.uncertainty import sensitivity_interval
+from simulation.corrections import apply_fast_portfolio
 from simulation.grid import synthetic_grid
 from simulation.interventions import legal_mask
 from simulation.kernels import build_kernels
@@ -39,6 +41,31 @@ def test_uncertainty_uses_all_five_wind_sets_and_is_reproducible() -> None:
     assert first == second
     assert first["draws"] == 200
     assert first["wind_sets_sampled"] == 5
+
+
+def test_kernel_tool_calibration_preserves_required_exposure_signs() -> None:
+    simulator, bundle = _fixture()
+    baseline = simulator.baseline
+    for tool_index, tool in enumerate(bundle.tools):
+        representative = None
+        for anchor in np.flatnonzero(np.isfinite(bundle.exposure[tool_index])):
+            try:
+                representative = placement_for_anchor(simulator.grid, tool, int(anchor))
+                break
+            except ValueError:
+                continue
+        assert representative is not None
+        portfolio = (representative,)
+        accurate_delta = simulator.run(portfolio).total_exposure - baseline.total_exposure
+        _, preview_exposure = apply_fast_portfolio(
+            bundle,
+            portfolio,
+            baseline.t_air_k,
+            baseline.total_exposure,
+            simulator.grid.cell_size_m,
+        )
+        preview_delta = preview_exposure - baseline.total_exposure
+        assert preview_delta == pytest.approx(accurate_delta, rel=1e-5, abs=1e-5)
 
 
 @pytest.mark.slow

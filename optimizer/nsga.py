@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from optimizer.constraints import repair
-from optimizer.encoding import crossover, mutate, sample_portfolio
+from optimizer.encoding import crossover, greedy_portfolio, mutate, sample_portfolio
 from optimizer.pareto import named_indices, nondominated, nsga_select
 from simulation.corrections import apply_fast_portfolio
 from simulation.interventions import TOOLS, Intervention, resource_totals
@@ -90,9 +90,12 @@ def optimize(
             ),
         )
 
-    population = [
-        evaluate(sample_portfolio(bundle, simulator.grid, rng)) for _ in range(population_size)
-    ]
+    greedy_candidate = evaluate(greedy_portfolio(bundle, simulator.grid, constraints))
+    population = [greedy_candidate]
+    population.extend(
+        evaluate(sample_portfolio(bundle, simulator.grid, rng))
+        for _ in range(population_size - 1)
+    )
     for generation in range(1, generations + 1):
         objective_array = np.asarray([candidate.objectives for candidate in population])
         front = [population[index] for index in nondominated(objective_array)]
@@ -123,6 +126,29 @@ def optimize(
                     ],
                 }
             )
+    # Preview kernels make thousands of candidate evaluations inexpensive, but
+    # user-visible plans must be certified by the accurate solver. Re-rank the
+    # final unique population with full physics so API metrics cannot drift from
+    # a subsequent /simulate call.
+    preview_objectives = np.asarray([candidate.objectives for candidate in population])
+    # Forty full solves keep the 120x80 production configuration within the
+    # live-response budget while retaining the complete preview Pareto spread.
+    shortlist = [
+        population[index]
+        for index in nsga_select(preview_objectives, min(40, len(population)))
+    ]
+    shortlist.append(greedy_candidate)
+    accurate: list[Candidate] = []
+    seen: set[tuple[Intervention, ...]] = set()
+    for candidate in shortlist:
+        if candidate.portfolio in seen:
+            continue
+        seen.add(candidate.portfolio)
+        result = simulator.run(candidate.portfolio)
+        accurate.append(
+            Candidate(candidate.portfolio, (result.total_exposure, *candidate.objectives[1:]))
+        )
+    population = accurate
     objective_array = np.asarray([candidate.objectives for candidate in population])
     pareto = tuple(population[index] for index in nondominated(objective_array))
     indices = named_indices(
